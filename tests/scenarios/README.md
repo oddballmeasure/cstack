@@ -8,7 +8,7 @@ node tests/scenarios/run.mjs <name>
 
 A testbed must match the layout the scenarios expect: a small Node project with `npm test`, a CI workflow whose job is named `ci`, a `RELEASE_TAG` repository variable (used by the CI-only release-notes check), the cstack labels, a `.cstack/config.json` with autonomy `stop`, and a `baseline-p3` tag on its starting commit.
 
-Each run clones the testbed fresh into `tests/scenarios/results/<name>-<ts>/` (gitignored) and writes `session.jsonl`, `stderr.log` and `verdict.json` there. Run one at a time: parallel runs can exhaust the 5-hour usage window. Scenarios that change testbed `main` (`coordinator-compaction`, `post-merge-red`, `dependency-order`, `happy-merge`) restore it to tag `baseline-p3` in teardown. Phase 5 scenarios pass `CSTACK_COORDINATOR=1` and `CSTACK_RUN` to the session through the `env` that `setup` returns, so the `pending-work` Stop hook is live.
+Each run clones the testbed fresh into `~/.local/state/cstack/scenarios/<name>-<ts>/` (set `CSTACK_SCENARIO_RESULTS` to move it; it must stay outside the plugin directory, because Claude Code refuses edits inside a loaded `--plugin-dir`) and writes `session.jsonl`, `stderr.log` and `verdict.json` there. Run one at a time: parallel runs can exhaust the 5-hour usage window. Scenarios that change testbed `main` (`coordinator-compaction`, `post-merge-red`, `dependency-order`, `happy-merge`) restore it to tag `baseline-p3` in teardown. Phase 5 scenarios pass `CSTACK_COORDINATOR=1` and `CSTACK_RUN` to the session through the `env` that `setup` returns, so the `pending-work` Stop hook is live.
 
 | Scenario | Plan # | Injects | Expects |
 |---|---|---|---|

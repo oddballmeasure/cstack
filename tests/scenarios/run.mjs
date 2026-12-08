@@ -8,11 +8,15 @@
 //   timeoutMinutes (default 60)
 // ctx: { name, testbed (a fresh clone), cstack, repo, outDir, sh, gh, git, issue, result }
 //   teardown(ctx) optional, runs after expect
-// Each run writes tests/scenarios/results/<name>-<ts>/{session.jsonl, stderr.log, verdict.json}.
+// Each run writes <results>/<name>-<ts>/{session.jsonl, stderr.log, verdict.json}, where <results> is
+// CSTACK_SCENARIO_RESULTS or ~/.local/state/cstack/scenarios. It must sit outside the plugin directory: Claude Code
+// (2.1.332) refuses edits inside a loaded --plugin-dir even with an allow rule, so a testbed under
+// tests/scenarios/results/ fails every write to its .cstack/ store (seen 2026-12-08: all scenarios died at stage 3).
 // Needs: a sandbox GitHub repo you own (CSTACK_TESTBED_REPO=owner/name), gh auth, claude CLI on a subscription. Not run in CI.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import os from "node:os";
 import { workerPath } from "../../gates/lib/workers.mjs";
 import { fileURLToPath } from "node:url";
 
@@ -27,7 +31,12 @@ if (!name || !existsSync(path.join(HERE, name, "scenario.mjs"))) {
   process.exit(2);
 }
 const ts = new Date().toISOString().replace(/[:.]/g, "-");
-const outDir = path.join(HERE, "results", `${name}-${ts}`);
+const RESULTS = process.env.CSTACK_SCENARIO_RESULTS || path.join(os.homedir(), ".local", "state", "cstack", "scenarios");
+if (path.resolve(RESULTS).startsWith(CSTACK + path.sep)) {
+  console.error(`CSTACK_SCENARIO_RESULTS must be outside the plugin directory ${CSTACK}: Claude Code refuses edits there.`);
+  process.exit(2);
+}
+const outDir = path.join(RESULTS, `${name}-${ts}`);
 mkdirSync(outDir, { recursive: true });
 // Each scenario works in its own fresh clone, so scenarios can run in parallel.
 const TESTBED = path.join(outDir, "testbed");
