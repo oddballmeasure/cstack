@@ -260,7 +260,7 @@ test("supervise usage errors and backend", () => {
   assert.equal(s.sup(["backend", "--repo-dir", path.join(s.dir, "no-repo")]).out.trim(), auto, "no config: auto");
 });
 
-test("daemon-file per backend, and daemon-run writes the allowlist then runs claude", () => {
+test("daemon-file per backend", () => {
   const s = sandbox();
   const r = makeRepo();
   const file = (backend) => s.sup(["daemon-file", "--repo-dir", r.root], { CSTACK_SUPERVISOR: backend });
@@ -274,14 +274,50 @@ test("daemon-file per backend, and daemon-run writes the allowlist then runs cla
   const win = file("taskscheduler");
   assert.match(win.out, /schtasks \/Create \/TN "cstack\\cstack-daemon-repo" .* \/SC MINUTE \/MO 10 \/F/);
   assert.match(readFileSync(path.join(r.root, ".cstack/daemon/cstack-daemon-repo.cmd"), "utf8"), /daemon-run.*>> ".*daemon\.log" 2>&1/);
-  assert.match(file("detached").out, /cannot survive a logout or reboot/);
+  assert.match(file("detached").out, /cannot survive a logout or reboot[^]*while :; do .* daemon-run .*; sleep 600; done/, "daemon-run is one tick, so the command repeats it");
 
-  const run = s.sup(["daemon-run", "--repo-dir", r.root], { ANTHROPIC_API_KEY: "sk-test", CSTACK_PROGRAM_AUTONOMY: "send" });
-  assert.equal(run.code, 0, run.err);
-  assert.ok(existsSync(path.join(r.root, ".cstack/permissions/coordinator.json")));
+});
+
+test("daemon-run starts claude only when a tick has something to do", () => {
+  const s = sandbox();
+  const r = makeRepo();
+  const settings = path.join(r.root, ".cstack/permissions/coordinator.json");
+  const run = (ready, extra = {}, repo = r.root) => {
+    const scenario = path.join(s.dir, "gh.json");
+    writeFileSync(scenario, JSON.stringify({
+      rules: [
+        { match: "^issue list .*--label cstack:ready", responses: [{ json: ready }] },
+        { match: "^issue list .*--label cstack:in-progress", responses: [{ json: [] }] },
+      ],
+    }));
+    return s.sup(["daemon-run", "--repo-dir", repo], { FAKE_GH_SCENARIO: scenario, FAKE_GH_LOG: path.join(s.dir, "gh.log"), ...extra });
+  };
+  const ready = [{ number: 7, title: "queued", createdAt: "2026-10-28T00:00:00Z" }];
+
+  const idle = run([]);
+  assert.equal(idle.code, 0, idle.err);
+  assert.deepEqual(s.calls("FAKE_CLAUDE_LOG"), [], "an idle tick starts no model session");
+  assert.equal(existsSync(settings), false);
+
+  const envLog = path.join(s.dir, "claude-env.json");
+  const busy = run(ready, { ANTHROPIC_API_KEY: "sk-test", CSTACK_PROGRAM_AUTONOMY: "send", FAKE_CLAUDE_ENV: envLog });
+  assert.equal(busy.code, 0, busy.err);
+  assert.deepEqual(
+    JSON.parse(readFileSync(envLog, "utf8")),
+    { ANTHROPIC_API_KEY: null, ANTHROPIC_AUTH_TOKEN: null, CSTACK_PROGRAM_AUTONOMY: null, CSTACK_COORDINATOR: "1", CSTACK_HEADLESS: "1" },
+    "the session bills the subscription and takes its autonomy from config",
+  );
+  assert.ok(existsSync(settings));
   const argv = JSON.parse(s.calls("FAKE_CLAUDE_LOG")[0]);
   assert.deepEqual(argv.slice(0, 2), ["-p", "--output-format"]);
-  assert.equal(argv.at(-1), "/loop 10m /cstack:daemon");
-  assert.equal(s.sup(["daemon-run", "--repo-dir", path.join(s.dir, "nowhere")]).code, 2, "run-settings fails without a configured repo");
-  assert.equal(s.sup(["daemon-run", "--repo-dir", r.root], { FAKE_CLAUDE_CODE: "5" }).code, 1, "a failed session exits 1");
+  assert.ok(argv.includes("--strict-mcp-config"));
+  assert.equal(argv[argv.indexOf("--permission-mode") + 1], "dontAsk");
+  assert.equal(argv[argv.indexOf("--settings") + 1], settings);
+  assert.equal(argv.at(-1), "/cstack:daemon");
+
+  assert.equal(run(ready, { FAKE_CLAUDE_CODE: "5" }).code, 1, "a failed session exits 1");
+  assert.equal(run(ready, {}, path.join(s.dir, "nowhere")).code, 2, "the due check fails without a configured repo");
+  const calls = s.calls("FAKE_CLAUDE_LOG").length;
+  assert.equal(run(ready, {}, makeRepo({ permissions_allow: { nobody: [] } }).root).code, 2, "no session starts when the allowlist cannot be written");
+  assert.equal(s.calls("FAKE_CLAUDE_LOG").length, calls);
 });

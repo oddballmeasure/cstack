@@ -32,7 +32,7 @@ Config gains three optional keys, all checked by doctor: `scout` (Cardinal's liv
 ## Not live-tested
 
 - No scout pass, daemon tick or deploy has run against a real repo or host. Their gates are unit-tested with fake `gh`, `systemctl` and `ssh`.
-- Whether a headless `claude -p "/loop 10m /cstack:daemon"` session stays alive between firings is not measured. The systemd unit uses `Restart=always` and `RestartSec=600`, so a session that exits after one tick still runs every 10 minutes.
+- Superseded (cstack#102): the service no longer runs `/loop`. Every 10 minutes it runs `supervise.mjs daemon-run`, which asks `daemon-tick.mjs due` and starts one `/cstack:daemon` session only when something is due.
 - reflect, correct, eval-skill, takeover and modernize have no L2 eval cases yet.
 
 ## Residual risk

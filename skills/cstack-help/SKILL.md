@@ -85,7 +85,7 @@ The default answer is `/cstack:program` for an idea and `/cstack:unit` for an is
 | Bring an old PR up to date, or decide to close it | `cstack:modernize` |
 | Deploy a merged revision with the repo's committed deploy script | `cstack:deploy` |
 | Find small, verified work and propose it as issues (user-only) | `/cstack:scout` |
-| Work the repo's ready issues unattended (user-only) | `/loop 10m /cstack:daemon` |
+| Work the repo's ready issues unattended (user-only) | `/cstack:daemon` for one tick, or its service to repeat it |
 | Turn this session's lessons into skill edits, or make a repeated mistake impossible (user-only) | `/cstack:reflect`, `/cstack:correct` |
 | Measure whether a skill change helps (user-only, spends usage) | `/cstack:eval-skill` |
 | Clean AI tells out of prose, or write docs to a standard | `cstack:unslop`, `cstack:technical-writing` |

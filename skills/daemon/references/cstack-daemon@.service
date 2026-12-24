@@ -1,5 +1,5 @@
 # Based on Cardinal's cardinal-scout@.service unit; same maintainer.
-# cstack daemon: one headless Claude Code session per repo, running /cstack:daemon every 10 minutes.
+# cstack daemon: every 10 minutes, check one repo's queue and start a headless /cstack:daemon session only when something is due.
 # The instance name is the repo path, escaped:
 #   systemctl --user enable --now "cstack-daemon@$(systemd-escape --path /home/me/src/app).service"
 # Install: copy to ~/.config/systemd/user/, edit CSTACK_PLUGIN below, then `systemctl --user daemon-reload`.
@@ -29,11 +29,11 @@ Environment=CSTACK_COORDINATOR=1
 Environment=CSTACK_HEADLESS=1
 # Subscription billing only, and autonomy from config only.
 UnsetEnvironment=ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CSTACK_PROGRAM_AUTONOMY
-# No permission bypass: generate the coordinator allowlist, then run with dontAsk, which refuses
-# every call outside it without a prompt. .cstack/* is gitignored, so the settings file stays local.
-ExecStartPre=/usr/bin/env node ${CSTACK_PLUGIN}/gates/run-settings.mjs --permissions coordinator --repo-dir /%I --plugin-dir ${CSTACK_PLUGIN} --out /%I/.cstack/permissions/coordinator.json
-ExecStart=/usr/bin/env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CSTACK_PROGRAM_AUTONOMY claude -p --output-format stream-json --verbose --strict-mcp-config --plugin-dir ${CSTACK_PLUGIN} --permission-mode dontAsk --settings /%I/.cstack/permissions/coordinator.json "/loop 10m /cstack:daemon"
-# A crashed or finished session starts again. The delay keeps a crash loop off GitHub and the usage window.
+# daemon-run asks daemon-tick.mjs what is due and exits without a model session when nothing is. Otherwise it writes
+# the coordinator allowlist to .cstack/permissions/coordinator.json (gitignored) and runs one tick with dontAsk,
+# which refuses every call outside the allowlist without a prompt. There is no permission bypass.
+ExecStart=/usr/bin/env node ${CSTACK_PLUGIN}/gates/supervise.mjs daemon-run --repo-dir /%I --plugin-dir ${CSTACK_PLUGIN}
+# Restart gives the 10-minute cadence, and keeps a crash loop off GitHub and the usage window.
 Restart=always
 RestartSec=600
 StandardOutput=journal

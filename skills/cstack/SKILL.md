@@ -79,7 +79,7 @@ In your reply, name each principle that shaped a decision and the choice it chan
 - The human says "full send" or "full stop" about an issue or an idea. `cstack:full-send` and `cstack:full-stop` are user-only, so ask the human to run `/cstack:full-send <issue or guideline>` or `/cstack:full-stop <issue or guideline>`. They set autonomy for that run only.
 - A question about which cstack skill fits, how to set up, or how cstack is tested. Use `cstack:cstack-help`. It never starts the work.
 - A request to find work in the repo and propose issues. `cstack:scout` is user-only, so ask the human to run `/cstack:scout`. It files `<prefix>:proposed` issues, or `ready` only when the per-category autonomy gate allows.
-- A request to work the issue queue unattended. `cstack:daemon` is user-only, so ask the human to run `/loop 10m /cstack:daemon` in a session started with `CSTACK_COORDINATOR=1`, or to install its systemd unit.
+- A request to work the issue queue unattended. `cstack:daemon` is user-only, so ask the human to run `/cstack:daemon` (one tick) in a session started with `CSTACK_COORDINATOR=1`, or to install its service.
 - The human says "reflect", or keeps correcting the same mistake. `cstack:reflect` and `cstack:correct` are user-only, so ask for `/cstack:reflect` or `/cstack:correct`.
 - A skill change whose effect must be measured. `cstack:eval-skill` is user-only and spends usage, so ask for `/cstack:eval-skill <skill>`. Every `claude plugin eval` carries `--no-publish`.
 

@@ -317,7 +317,7 @@ Before reporting done, check:
 ## Unattended work
 
 - **Scout.** `/cstack:scout` surveys the repo and proposes small, verified issues labelled `cstack:proposed`. Approve one by swapping the label for `cstack:ready`. Close it with a comment to reject it, and the next pass reads why.
-- **Daemon.** `/loop 10m /cstack:daemon`, in a session started as `CSTACK_COORDINATOR=1 claude`, works every `cstack:ready` issue as a detached worker. `skills/daemon/references/cstack-daemon@.service` runs it as a service.
+- **Daemon.** `/cstack:daemon`, in a session started as `CSTACK_COORDINATOR=1 claude`, runs one tick: it works the `cstack:ready` issues as detached workers. `skills/daemon/references/cstack-daemon@.service` runs it as a service, which checks the queue every 10 minutes and starts a session only when something is due.
 - **Deploy.** `cstack:deploy` runs a merged revision's committed `deploy.sh` once, then polls health. A person approves each deploy unless the config sets `deploy.auto`.
 
 ## Before you rely on it
