@@ -142,6 +142,13 @@ test("every role gets the repo's unit worktrees as a working directory, so shell
   }
 });
 
+test("every role's Bash cap outlasts the configured test timeout, and never drops below Claude Code's 10 minutes", () => {
+  const cap = (role, config) => permissionSettings(role, opts(config, { worktree: "/wt/e2e" })).env.BASH_MAX_TIMEOUT_MS;
+  for (const role of ROLES) assert.equal(cap(role, { limits: { test_timeout_seconds: 1500 } }), "1560000", role);
+  assert.equal(cap("worker", { limits: { test_timeout_seconds: 60 } }), "600000");
+  assert.equal(cap("worker", {}), "660000", "run-tests.mjs defaults to 600 seconds without limits");
+});
+
 test("coordinator adds the e2e author launch and stopping cstack units, and may run systemd-run", () => {
   const p = perms("coordinator");
   assert.ok(p.allow.includes("Bash(systemd-run --user --collect --quiet --unit=cstack-e2e-*)"));

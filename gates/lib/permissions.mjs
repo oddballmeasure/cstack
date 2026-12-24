@@ -89,6 +89,11 @@ export function opensNetwork(rule) {
 // Read-only git (log, show, diff, status, rev-parse) is already allowed by Claude Code in every mode.
 const READ_ONLY_GH = ["Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr diff *)", "Bash(gh issue view *)", "Bash(gh run view *)"];
 
+// The longest foreground Bash call a session may make. Claude Code's own cap is 10 minutes; past it, it moves the
+// command to the background, where a headless subagent never sees the result. So the cap follows config
+// test_timeout_seconds, plus a minute for the gate around the tests to report. Never below Claude Code's default.
+export const bashTimeoutMs = (config) => Math.max(600, (config.limits?.test_timeout_seconds ?? 600) + 60) * 1000;
+
 export function permissionSettings(role, { pluginRoot, repoRoot, home, config = {}, worktree = null }) {
   if (!ROLES.includes(role)) throw new Error(`unknown role ${role}; expected ${ROLES.join(", ")}`);
   if (role === "e2e-author" && !worktree) throw new Error("the e2e-author role needs its worktree");
@@ -184,6 +189,7 @@ export function permissionSettings(role, { pluginRoot, repoRoot, home, config = 
   }
 
   return {
+    env: { BASH_MAX_TIMEOUT_MS: String(bashTimeoutMs(config)) },
     permissions: {
       defaultMode: "dontAsk",
       disableBypassPermissionsMode: "disable",
