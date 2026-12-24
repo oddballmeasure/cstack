@@ -90,9 +90,13 @@ export function opensNetwork(rule) {
 const READ_ONLY_GH = ["Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr diff *)", "Bash(gh issue view *)", "Bash(gh run view *)"];
 
 // The longest foreground Bash call a session may make. Claude Code's own cap is 10 minutes; past it, it moves the
-// command to the background, where a headless subagent never sees the result. So the cap follows config
-// test_timeout_seconds, plus a minute for the gate around the tests to report. Never below Claude Code's default.
-export const bashTimeoutMs = (config) => Math.max(600, (config.limits?.test_timeout_seconds ?? 600) + 60) * 1000;
+// command to the background, where a headless subagent never sees the result. config test_timeout_seconds bounds each
+// command inside a gate, and check-verdict.mjs runs three (the tests, then the setup and the suite of run-e2e.mjs),
+// so the cap is three of them plus a minute to report. A value that is not a positive number counts as 600.
+export function bashTimeoutMs(config) {
+  const seconds = Number(config.limits?.test_timeout_seconds);
+  return ((seconds > 0 && Number.isFinite(seconds) ? seconds : 600) * 3 + 60) * 1000;
+}
 
 export function permissionSettings(role, { pluginRoot, repoRoot, home, config = {}, worktree = null }) {
   if (!ROLES.includes(role)) throw new Error(`unknown role ${role}; expected ${ROLES.join(", ")}`);
