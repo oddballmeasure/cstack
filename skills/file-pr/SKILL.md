@@ -19,6 +19,8 @@ This is stage 9 of the unit flow (`docs/unit-flow.md`). `cstack:unit` calls it a
 
 ## 1. Reuse an open PR
 
+When `unit-step.mjs ship` just returned `change: null`, no open PR exists. Go to step 2.
+
 Look for an open PR from this branch into the base before you write anything:
 
 ```bash

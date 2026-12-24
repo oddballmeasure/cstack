@@ -56,6 +56,19 @@ After any new commit, the old verdict is void. Stage 6 must run again before 8.
 
 Isolate runs before profile and intake, so explorers and planners read code only in the sparse worktree, where the hidden suite is not on disk.
 
+### Mechanical stages
+
+`gates/unit-step.mjs` runs the stages that need no judgment, so the coordinator makes one call for each group:
+
+| Command | Stages | Stops when |
+|---|---|---|
+| `start` | resume check, 0, 1, 2, the check of 3 | a gate fails, or the profile check is done |
+| `profile` | the merge, the hashes and the gate of 3 | the profile is not complete |
+| `ship` | 7, 8, the search for an open PR | the ledger does not approve HEAD, the sync made a new HEAD or conflicts, or publish fails |
+| `finish` | 11, 12 (outcomes merged and merge-ready) | the merge gate does not pass, or auto-merge is on under `stop` |
+
+Each stage still runs its own gate as its own process, and the gate decides. The script writes no ledger row, and it merges only through `check-merge.mjs`, with `--merge` only when `run-settings.mjs` reports `send`. `ship` never follows stage 6 by itself: the coordinator reads the verdict first. The script logs a row for each stage and is safe to run again after a crash. The header of the file gives the JSON it prints.
+
 ## Subagents
 
 | Role | Agent | Model (config `models`) | Where |
@@ -94,6 +107,7 @@ Every comment and PR body ends with the badge line from `templates/footer.md`. R
 | `gates/publish.mjs <worktree> --store <dir> --unit <id>` | Refuse unless `units.tsv` records the branch for the unit and for no other unit, and the ledger approves HEAD. A suite unit (`E2E` or `E2E-<name>`) must have track `e2e`. `program-final` is never published. Then push with `--force-with-lease` pinned to the observed remote head, and confirm the remote SHA equals local HEAD. |
 | `gates/ci-log.mjs <pr> [--rerun]` | Failed required or other checks on the PR head with a bounded log tail each (Actions job logs, else the check's output summary). Marks each `project` or `infra` (`gates/lib/ci-infra.mjs`) and names the action: `repair`, `rerun` (re-run once with `--rerun`, after the failed run completes), `wait` (the run is still going) or `needs-human` (reason `CI infrastructure`). The local forge's failures are always `project`. |
 | `gates/profile-diff.mjs <repo> [--write]` | Tracked files whose sha256 changed against `.cstack/profile.json`. |
+| `gates/unit-step.mjs start\|profile\|ship\|finish` | Run consecutive mechanical stages through their gates and return where judgment starts (**Mechanical stages**). |
 
 ## Under orchestrate (Phase 5)
 
@@ -105,6 +119,6 @@ Every comment and PR body ends with the badge line from `templates/footer.md`. R
 | Worker files | `<store>/workers/<unit>.{jsonl,stderr.log,launches,exit.txt,not-before}` (header of `gates/lib/workers.mjs`). |
 | Exit entry | systemd `ExecStopPost` runs `worker.mjs exit`, which pushes one inbox entry from agent `worker` with status `setup`, the unit's settled state, `usage_limit`, `denied` (the session stopped right after a call the allowlist refused; `workers/<unit>.denied.txt` lists every refusal), or `crash` (anything else; the detail names the last call and the text after it). It runs after SIGKILL too. |
 | Usage limit | `worker.mjs exit` sets the unit back to `ready` and writes `not-before` from "resets <time>" in the output (else one hour). `worker.mjs next` defers the unit until then. |
-| Standing orders | The unit reads `orch standing show` at stage 1 and carries each line into its briefs. |
+| Standing orders | The unit reads the standing orders at stage 1 (`standing` from `unit-step.mjs start`) and carries each line into its briefs. |
 | Merge SHA | After a merge, stage 12 sets the unit's `sha` column to the merge commit. `gates/post-merge.mjs` judges that commit's checks. |
 | Waiting | The coordinator waits under the Monitor tool on `gates/inbox-wait.mjs`, which holds `<store>/watchers/<pid>`. The `pending-work` Stop hook blocks a coordinator (`CSTACK_COORDINATOR=1`, `CSTACK_RUN=<slug>`) from ending its turn while units are in flight and no watcher is alive. It also blocks a headless worker (`CSTACK_UNIT`, `CSTACK_HEADLESS=1`) from ending its turn while its own unit is `in-progress` or `verifying`, and the guard makes every headless session's subagents run in the foreground: under `claude -p` the end of the turn ends the session. Codex's `spawn_agent` is always asynchronous and never reaches the guard, so under `codex exec` the Stop hook also blocks a headless session's first stop while its rollout shows a child still running. |

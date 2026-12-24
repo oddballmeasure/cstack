@@ -7,6 +7,8 @@ description: "Use when a cstack unit claims its issue (unit stage 1) or reaches 
 
 Settle is the only way cstack changes an issue's state label or posts an outcome comment. It follows `docs/unit-flow.md` (stage 1, stage 12, failure kinds and outcomes).
 
+Inside `cstack:unit`, `gates/unit-step.mjs` runs this gate for you: `start` claims, and `finish` settles the merged and merge-ready outcomes, with the comment, the unit state and the log row. Use this skill for every other outcome (needs a decision, not taken, failed, waiting for approval), and outside a unit.
+
 `<root>` is the plugin root, two directories up from this skill's base directory. Read `label_prefix` from `.cstack/config.json` with `jq`.
 
 ## The gate
@@ -21,11 +23,7 @@ node <root>/gates/settle.mjs <N> --state <state> [--comment-file <file>] --repo-
 
 ## Claim (stage 1)
 
-```bash
-node <root>/gates/settle.mjs <N> --state in-progress --repo-dir <repo root>
-```
-
-No comment. Then `node <root>/gates/orch.mjs --store <store> unit set <unit> --state in-progress`.
+`--state in-progress`, with no comment. Then `node <root>/gates/orch.mjs --store <store> unit set <unit> --state in-progress`. `unit-step.mjs start` does both.
 
 ## Outcomes (stage 12 and failures)
 
@@ -40,6 +38,8 @@ Write the comment to `<store>/comment-<unit>-<outcome>.md`. The first line start
 | failed | `error` | `cstack stopped at` | `error` |
 
 ### Comment bodies
+
+`unit-step.mjs finish` writes the first two, with the `Proof:` line of the PR body.
 
 **merged**
 
@@ -113,4 +113,4 @@ On a failed outcome, also:
 
 ## Log
 
-Write one row in `<store>/decisions.tsv` (`cstack:show-me-your-work`) with the outcome, the label set, and the comment file as evidence.
+Unless `unit-step.mjs` settled it, write one row in `<store>/decisions.tsv` (`cstack:show-me-your-work`) with the outcome, the label set, and the comment file as evidence.

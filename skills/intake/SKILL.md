@@ -32,7 +32,7 @@ Intake is read-only for the repo. It writes only into the run store.
      | if $i == null then [] else .comments[$i+1:] | map(select(.body | contains("Made with [cstack]") | not)) | map({author, body}) end' "<store>/issue.json"
    ```
    A non-empty result is the human answer. It resolves the question cstack asked. Plan with it. Do not ask the same question again. If the answer is still not enough, ask a narrower question.
-4. Make sure the profile is current. Run `node <root>/gates/profile-diff.mjs <repo> --json`. If `approved` is false, run `cstack:profile-repo` first. Then read `<repo>/.cstack/profile.json`.
+4. Make sure the profile is current. In a unit, stage 3 just checked it. Otherwise run `node <root>/gates/profile-diff.mjs <repo> --json`. If `approved` is false, run `cstack:profile-repo` first. Then read `<repo>/.cstack/profile.json`.
 5. Classify the issue (see **Classify**). For `question`, `reject` and `needs_human`, go to step 8.
 6. List the requirements (see **Requirements**).
 7. Find the owners of each requirement before you choose any target file (see **Find owners**). Then write the tickets (see **Tickets**).

@@ -17,7 +17,7 @@ Read the cstack mode skill first: `<root>/skills/cstack/SKILL.md`.
 - **You never edit product code.** Implementers and verifiers are subagents. You run gates, write briefs, feedback, PR bodies and comments, and keep the run store.
 - **Gates decide.** A subagent's report is a model claim. Move to the next stage only on a gate's exit code and output that you observed.
 - **Do not end your turn while work is pending.** Spawn every subagent with `run_in_background: false` and wait for its result in the foreground. While the PR is pending, stay on the Monitor until pr-wait exits. If you end the turn early, nobody wakes you and the unit stops. Under `claude -p` the end of the turn also ends the process, and every subagent it started dies with it.
-- **Gates that run tests need time.** Run `check-commit.mjs`, `check-verdict.mjs` and `run-e2e.mjs` in the foreground with the maximum timeout your Bash tool states.
+- **Gates that run tests or git need time.** Run `check-commit.mjs`, `check-verdict.mjs`, `run-e2e.mjs` and `<step>` in the foreground with the maximum timeout your Bash tool states.
 - **A new commit voids the verdict.** Stage 6 runs again on the new HEAD before stage 8.
 - **Bound every loop** with config `limits`. Hitting a limit is a classified failure.
 - **Hard stops** from the mode skill apply. Never force-push a branch other than this unit's branch, never close a PR, never merge outside `cstack:merge-gate`.
@@ -36,11 +36,29 @@ Shell variables do not persist between Bash calls. Resolve each name once, then 
 | `<store>` | `<repo>/.cstack/runs/<slug>` (absolute). |
 | `<orch>` | `node <root>/gates/orch.mjs --store <store>` |
 | `<log>` | `node <root>/skills/show-me-your-work/scripts/log.mjs <store>/decisions.tsv` |
-| `<branch>` | `cstack/<N>-<title slug>`. Compute the slug with `node -e 'console.log(process.argv[1].toLowerCase().replace(/[^a-z0-9]/g,"-").slice(0,40))' "<issue title>"`. |
-| `<wt>` | `~/.local/state/cstack/worktrees/<owner>-<name>/<branch with / replaced by ->`, expanded to an absolute path. |
-| `<base>` | `origin/<base_branch>` from config. |
+| `<step> <cmd>` | `node <root>/gates/unit-step.mjs <cmd> --repo-dir <repo> --issue <N>`. Under orchestrate, add `--run <slug> --unit <unit>`. |
+| `<branch>`, `<wt>` | `names.branch` and `names.worktree` from `<step> start`. |
+| `<base>` | `names.base` from `<step> start`: `origin/<base_branch>`, or the local base branch with no `origin` remote. |
 
 Read config with `jq` from `<repo>/.cstack/config.json`. Without a config, stop. Ask the human to run `/cstack:setup-cstack`.
+
+## The step script
+
+`gates/unit-step.mjs` runs the mechanical stages between two judgments, each through its own gate. It logs one decision-log row per stage it ran and prints one JSON object.
+
+| Command | Stages |
+|---|---|
+| `<step> start` | resume check, 0, 1, 2 and the stage 3 profile check |
+| `<step> profile <entries.json>...` | the rest of stage 3, after the explorers |
+| `<step> ship` | 7, 8 and the search for an open PR |
+| `<step> finish` | 11 and 12 |
+
+- `ok: true`: the step reached its end. Do what `next` says.
+- `ok: false`: a stage stopped it. `failure.findings` holds the gate's findings. When `failure.kind` is set, the unit failed with that kind (**On failure**). Otherwise follow `next`, which is a back edge or a decision, and count it against its limit.
+- Exit 2 with no JSON: a usage or environment error. Fix the command once.
+- After a crash or a timeout, run the same command again. It repeats nothing that is done.
+
+Do not run the gates of these stages by hand, and do not log their rows again.
 
 ## Stage list
 
@@ -67,7 +85,7 @@ Mark a stage `in_progress` when you start it and `completed` when its gate passe
 
 ## Decision log
 
-Keep `<store>/decisions.tsv` with `cstack:show-me-your-work`. Write one row per stage transition and one per failed gate:
+Keep `<store>/decisions.tsv` with `cstack:show-me-your-work`. `<step>` writes the rows for the stages it runs. Write the others yourself, one per stage transition and one per failed gate:
 
 ```bash
 <log> "<n> <Stage>" "<what you did or chose>" "<why>" "<evidence: gate output line, SHA, PR, file>" "<pass|fail|skip|back to <n>>"
@@ -77,64 +95,41 @@ If the log already has rows from another run, write a `start` row first, as `cst
 
 ## Resume
 
-Before stage 0, check whether this unit already ran. It ran if `<store>/units.tsv` lists `<unit>`, or `<branch>` exists locally or on origin.
+`<step> start` finds out whether this unit already ran, so a resume starts with the same command. When `resume` is not null, the branch holds finished work: `resume.tickets` lists the `Cstack-Ticket` trailers on it, and `verified`, `published` and `pr` say how far HEAD got.
 
-1. Read `<orch> unit get <unit>`, `<orch> ledger summary`, and the last rows of `<store>/decisions.tsv`.
-2. Read the tickets done on the branch: `git -C <wt> log <base>..HEAD --format=%B | grep '^Cstack-Ticket:'`. A ticket whose `Cstack-Ticket` trailer is on the branch is done. Skip it.
-3. Never redo a passed gate unless HEAD changed since it passed:
-   - Stage 6 passed if `<orch> ledger check <unit> $(git -C <wt> rev-parse HEAD)` exits 0.
-   - Stage 8 passed if `git -C <wt> ls-remote origin refs/heads/<branch>` shows HEAD.
-   - Stage 9 passed if `cstack:file-pr`'s gate query finds the PR.
-   - Step 10b passed if `<store>/review-<unit>-rounds.tsv` has an `APPROVE` round at HEAD and `<store>/review-<unit>.tsv` has no `open` blocker or should.
-4. Re-run the stage 5 gate on HEAD once before you trust step 2. A failed attempt can leave a commit with a trailer. If the gate fails, the newest ticket is not done.
-5. Resume at the first stage whose gate has not passed for the current HEAD. Mark the earlier stages completed in the TodoWrite list.
+1. Read the last rows of `<store>/decisions.tsv`.
+2. Run the stage 5 gate on HEAD once, as `next` says. A failed attempt can leave a commit with a trailer. If the gate fails, the newest ticket is not done.
+3. Skip each ticket in `resume.tickets`. Never redo a passed gate unless HEAD changed since it passed. Step 10b passed if `<store>/review-<unit>-rounds.tsv` has an `APPROVE` round at HEAD and `<store>/review-<unit>.tsv` has no `open` blocker or should.
+4. Resume at the first stage whose gate has not passed for the current HEAD. Mark the earlier stages completed in the TodoWrite list.
 
 ## Procedure
 
-### 0 Preflight
-
-Owner: `cstack:doctor`. Gate:
+### 0 to 3: start
 
 ```bash
-node <root>/skills/doctor/scripts/doctor.mjs <repo>
+<step> start
 ```
 
-Pass (exit 0): stage 1. Fail: stop with failure `setup`. Report the FAIL lines.
+One call runs these stages in order and stops at the first that fails:
 
-### 1 Claim
+- **0 Preflight** (`cstack:doctor`, `doctor.mjs`). Fail: failure `setup`. Report the findings.
+- **1 Claim** (`cstack:settle`, `settle.mjs --state in-progress`). Standalone, it creates the store and the unit. Under orchestrate, the unit must exist and name issue `<N>`. Fail: failure `github`.
+- **2 Isolate** (`isolate.mjs`). A new branch starts at the fetched `origin/<base_branch>`, or at the local `<base_branch>` with no `origin` remote. `--base <ref>` starts it elsewhere, for `cstack:takeover`. Fail: failure `git`.
+- **3 Profile** (`profile-diff.mjs`), the check only.
 
-Owner: `cstack:settle`.
-
-1. Standalone and no store yet: `<orch> init`, then `<orch> unit add <unit> --track issue --issue <N> --state ready`.
-2. Under orchestrate: confirm `<orch> unit get <unit>` exists and names issue `<N>`. Read `<orch> standing show` and obey every line. Put each line in every worker and verifier brief under FORBIDDEN or CONTEXT.
-3. Gate: `node <root>/gates/settle.mjs <N> --state in-progress --repo-dir <repo>`. Then `<orch> unit set <unit> --state in-progress`.
-
-Pass: stage 2. Fail: stop with failure `github`.
-
-### 2 Isolate
-
-Owner: this skill. If `<wt>` exists and is on `<branch>`, skip (`skip: worktree exists`). Otherwise:
-
-```bash
-node <root>/gates/isolate.mjs <repo> <branch> <wt>
-<orch> unit set <unit> --branch <branch>
-```
-
-A new branch starts at `origin/<base_branch>` after a fetch, or at the local `<base_branch>` when the repo has no `origin` remote. The `worktree` line names the start ref and commit. A failed fetch exits 2.
-
-Pass: stage 3. Fail: failure `git`.
+Read `standing` and obey every line. Put each line in every worker and verifier brief under FORBIDDEN or CONTEXT.
 
 Isolate comes before profile and intake on purpose. Every explorer and planner from here on reads code only inside `<wt>`, where the hidden suite is not on disk. The main checkout still holds it.
 
 ### 3 Profile
 
-Owner: `cstack:profile-repo`. Gate: the profile covers all tracked files.
+Owner: `cstack:profile-repo`. When `profile.approved` is true, skip (`skip: profile current`). Otherwise spawn one explorer per entry of `profile.batches`, write their replies to files, and run:
 
 ```bash
-node <root>/gates/profile-diff.mjs <repo>
+<step> profile <entries.json>...
 ```
 
-The script always exits 0. Read its last line. `gate profile-diff: approved` means no new, changed or removed files: skip (`skip: profile current`). Otherwise run `cstack:profile-repo`, then run the gate again. Explorers read files from `<wt>`, never from `<repo>`. The profile file stays at `<repo>/.cstack/profile.json`. Pass: stage 4. Fail: stop with failure `setup`.
+Pass: stage 4. Not approved: send the batches it returns once more. A second time is a failure, with the kind `next` names.
 
 ### 4 Intake
 
@@ -187,28 +182,24 @@ node <root>/gates/check-verdict.mjs <wt> --verdict <store>/verdict-<unit>-<sha12
 
 Pass: stage 7. Fail: `cstack:repair` with source `verify` returns `retry REPAIR-<n>` (go to stage 5) or `exhausted verification` (failure `verification`). The limit is `limits.verify_rounds`.
 
-### 7 Sync
+### 7 and 8: ship
 
-Owner: `cstack:sync-base`. Gate: `node <root>/gates/sync-base.mjs <wt> --json`.
-
-- `up-to-date`: stage 8.
-- `merged`: re-run the stage 5 gate, then stage 6, then sync again.
-- `conflict`: `SYNC-<n>` through `cstack:repair`, then stage 5 and 6. Allow `limits.base_sync_rounds`. Past the limit: failure `base_conflict`.
-
-### 8 Publish
-
-Owner: this skill. Run it as its own Bash call, after you read stage 6's result. Never chain it after `check-verdict.mjs`.
+Run it as its own Bash call, after you read stage 6's result. Never chain it after `check-verdict.mjs`.
 
 ```bash
-node <root>/gates/publish.mjs <wt> --store <store> --unit <unit>
-<orch> unit set <unit> --sha <HEAD>
+<step> ship
 ```
 
-The gate refuses before any push unless `units.tsv` records `<branch>` for `<unit>` and the ledger approves `<HEAD>` for `<unit>`, the same check as `<orch> ledger check <unit> <HEAD>`. It passes when the remote SHA equals the verified SHA. Pass: stage 9, or stage 10 when the PR already exists. A `ledger` finding: go to stage 6. Any other failure: failure `git`.
+It refuses unless the ledger approves HEAD for `<unit>`. Then:
+
+- **7 Sync** (`cstack:sync-base`, `sync-base.mjs`). `sync` is `up-to-date`: it goes on to publish. `merged`: nothing is published; re-run the stage 5 gate, then stage 6, then ship again. `conflict`: `SYNC-<n>` through `cstack:repair`, then stages 5 and 6. Allow `limits.base_sync_rounds`. Past the limit: failure `base_conflict`.
+- **8 Publish** (`publish.mjs`). It pushes only when `units.tsv` records `<branch>` for `<unit>` alone and the ledger approves HEAD, and passes when the remote SHA equals the verified SHA. Fail: failure `git`.
+
+`sha` is the published head and `change` is the open PR, or null. Follow `next`: stage 9, or stage 10 when the PR is already recorded.
 
 ### 9 PR
 
-Owner: `cstack:file-pr`. Gate: an open PR exists for the branch, its head is the verified SHA, and its body starts `Closes #<N>`. Skip when it already exists (`skip: PR #<n> open`). Pass: stage 10. Fail: failure `github`.
+Owner: `cstack:file-pr`. Gate: an open PR exists for the branch, its head is the verified SHA, and its body starts `Closes #<N>`. Skip when `<step> ship` sent you to stage 10 (`skip: PR #<n> open`). Pass: stage 10. Fail: failure `github`.
 
 ### 10 Babysit
 
@@ -219,7 +210,7 @@ Owner: `cstack:babysit-pr`. You run it. Never a subagent. Arm the `Monitor` tool
 
 Order: conflicts, then review threads, then CI.
 
-- DIRTY, BEHIND, or base moved under the PR's files: stage 7.
+- DIRTY, BEHIND, or base moved under the PR's files: `<step> ship`.
 - A real review finding on a GitHub thread: REPAIR ticket through `cstack:repair` (source `pr-review`), stage 5. Cap `limits.review_rounds`, then failure `pr_violation`. Write every reply with `cstack:leaving-pr-comments`.
 - A failed check: `node <root>/gates/ci-log.mjs <pr> --repo-dir <wt> --rerun --json`. Action `repair`: a `CI-REPAIR-<n>` ticket through `cstack:repair`, stage 5. Limit `limits.ci_repair_rounds`, then failure `ci_failed`. Action `rerun` (CI infrastructure, first attempt): ci-log re-ran it once the run completed; arm the Monitor again. Action `wait`: the run is still going; run ci-log again. Action `needs-human` (CI infrastructure again): settle as needs a decision with reason `CI infrastructure`, never `ci_failed`. Pending past `limits.ci_timeout_seconds`: failure `ci_timeout`.
 - pr-wait exits 0 and no actionable thread is left: step 10b.
@@ -236,23 +227,20 @@ The reviewer is the plugin's `cstack-reviewer` agent on `models.review`, fresh e
 - Agreed blocker or should: `cstack:repair` with source `review` returns `retry REPAIR-<n>`. Go to stage 5, then 6, 7, 8 and 10.
 - A dispute open after two replies, or budget end with a blocker or should open: settle as needs a decision. Budget end is not approval.
 
-### 11 Merge gate
+### 11 and 12: finish
 
-Owner: `cstack:merge-gate`. Gate:
+Owners: `cstack:merge-gate` and `cstack:settle`.
 
 ```bash
-node <root>/gates/check-merge.mjs <pr> --unit <unit> --repo-dir <wt> --store <store> [--merge] --json
+<step> finish
 ```
 
-Pass `--merge` only when the run's effective autonomy is `send`: `node <root>/gates/run-settings.mjs --store <store>` prints `autonomy send`. It reads config, overridden by `<store>/run.json`. Never `--admin`.
+It runs `check-merge.mjs`, with `--merge` only when `run-settings.mjs` reports autonomy `send`. Then it records the merge commit on the unit, settles the issue with the outcome comment, and prints `ledger`, `ledger_summary` and `issue` for the report. Never `--admin`.
 
-- Merged (send): stage 12, outcome merged.
-- Ready to merge or Waiting for required approval (stop): stage 12, outcome merge-ready.
-- Head moved: stage 6. Base moved: stage 7. Otherwise: failure `pr_violation`.
+- `verdict` is `Merged` (send) or `Ready to merge` (stop), with `ok: true`: both stages are done.
+- `ok: false`: follow `next`. The routes are the table in `cstack:merge-gate`. Head moved: stage 6. Base moved: `<step> ship`. A verdict that needs your words (Waiting for required approval, auto-merge is on) goes to `cstack:settle`.
 
-### 12 Settle
-
-Owner: `cstack:settle`. Post the outcome with `node <root>/gates/settle.mjs <N> --state <state> --comment-file <file> --repo-dir <repo>`, and set the unit state. After a merge, record the merge commit too: `<orch> unit set <unit> --state merged --sha <merge sha>`. Under orchestrate, write the final report (**Final report**, below) first, then push it: `<orch> inbox push unit <unit> <unit state> --report <store>/report-<unit>.md`.
+Under orchestrate, write the final report (**Final report**, below) first, then push it: `<orch> inbox push unit <unit> <unit state> --report <store>/report-<unit>.md`.
 
 ## On failure
 
@@ -261,7 +249,7 @@ At any stage with a failure kind:
 1. Settle as failed through `cstack:settle`: label `error`, comment `cstack stopped at <stage> (<kind>): <one line>`, and the inbox entry.
 2. Stop the Monitor if one runs (`TaskStop`).
 3. Keep the worktree.
-4. Log the failure row, then write the final report.
+4. Log the failure row unless `<step>` did, then write the final report.
 
 ## Final report
 
@@ -270,7 +258,7 @@ Write it to `<store>/report-<unit>.md` and give it as your final message. Follow
 - Issue: `#<N>` and its title.
 - PR: the link.
 - Final head SHA.
-- Verdict ledger row for that SHA (from `<orch> ledger summary`).
+- Verdict ledger row for that SHA (`ledger` from `<step> finish`).
 - Merge SHA, or the merge-gate verdict (Ready to merge, Waiting for required approval, Blocked), or the failure stage and kind.
 - Proof: the PR's proof line.
 - Decisions: each fork you chose for the human, from the decision log, with its evidence.

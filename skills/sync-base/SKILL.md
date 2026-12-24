@@ -13,6 +13,8 @@ Read `base_branch` and `limits.base_sync_rounds` from `<worktree>/.cstack/config
 
 ## Run the gate
 
+Inside `cstack:unit`, `gates/unit-step.mjs ship` runs this gate, logs the row and goes on to publish when the branch is up to date. Its `sync` field holds the outcome. Use the sections below for `merged` and `conflict`. Outside a unit, run:
+
 ```bash
 node <root>/gates/sync-base.mjs <worktree> --json
 ```
@@ -60,4 +62,4 @@ Put this guidance in the SYNC ticket brief.
 
 ## Log
 
-Write one row in `<store>/decisions.tsv` per sync (`cstack:show-me-your-work`): the outcome, the base SHA merged, conflicted files if any, and the next stage.
+`unit-step.mjs ship` logs its own row. Otherwise write one row in `<store>/decisions.tsv` per sync (`cstack:show-me-your-work`): the outcome, the base SHA merged, conflicted files if any, and the next stage.
