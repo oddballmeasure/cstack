@@ -133,6 +133,77 @@ test("start finds a merge that was never recorded, and does not claim the issue 
   assert.match(s.rows().findLast((r) => r[0] === "11 Merge gate" && r[4] === "pass")[2], /before this step ran/);
 });
 
+test("start tells an issue reopened after its merge from a crash before the merge was recorded", () => {
+  const s = shipped();
+  const m = gate("check-merge.mjs", [String(s.pr), "--unit", "U1", "--repo-dir", s.wt, "--store", s.store, "--merge", "--json"], { env: s.env });
+  assert.ok(m.json.merge_sha, m.out + m.err);
+  const file = path.join(s.root, ".cstack/forge/issues/1.json");
+  const reopen = () => write(s.root, ".cstack/forge/issues/1.json", JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), state: "open", labels: ["cstack:ready"] }));
+  const prepare = () => assert.equal(gate("daemon-tick.mjs", ["prepare", "1", "--repo-dir", s.root], { env: s.env }).code, 0);
+
+  // The crash: the issue can still be open, for example when the PR's base is not the default branch. No outcome comment.
+  reopen();
+  prepare();
+  const crash = s.step("start");
+  assert.deepEqual([crash.code, crash.json.failure, crash.json.next.stage], [0, null, "11 Merge gate"], crash.out);
+  assert.match(crash.json.next.action, /Run unit-step\.mjs finish/);
+  assert.equal(s.step("finish").code, 0);
+  assert.equal(s.orch("unit", "get", "U1").json.state, "merged");
+
+  // Settled and closed: finish has nothing to undo. The local forge closed the issue at the merge, so close it again.
+  write(s.root, ".cstack/forge/issues/1.json", JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), state: "closed" }));
+  assert.deepEqual([s.step("start").code, s.step("start").json.next.stage], [0, "12 Settle"]);
+
+  // A person reopens it. The answer is the same before and after the daemon queues the unit again.
+  reopen();
+  for (const queue of [() => {}, prepare]) {
+    queue();
+    const res = s.step("start");
+    assert.deepEqual([res.code, res.json.failure.kind, res.json.next.stage, res.json.failure.findings[0].check], [1, null, "12 Settle", "issue state"]);
+    assert.match(res.json.next.action, /needs a decision.*new issue or a new run/);
+    assert.deepEqual(s.issue().labels, ["cstack:ready"], "claims nothing, and does not mark it done");
+  }
+});
+
+test("start stops for a person when the worktree is in a rebase or off its branch", () => {
+  const s = started();
+  commit(s.wt, { "src/app.js": "ours\n" }, `Ours${TRAILERS}`);
+  commit(s.root, { "src/app.js": "base\n" }, "Base");
+  const head = git(s.wt, "rev-parse", BRANCH);
+  const stopped = (state) => {
+    const res = s.step("start");
+    assert.deepEqual([res.code, res.json.failure.stage, res.json.failure.kind, res.json.next.stage], [1, "2 Isolate", null, "2 Isolate"], res.out + res.err);
+    assert.match(res.json.failure.findings[0].detail, state);
+    assert.match(res.json.next.action, state);
+    assert.match(res.json.next.action, /needs a decision/);
+    assert.match(s.step("ship").err, state);
+  };
+  for (const backend of ["--merge", "--apply"]) {
+    assert.throws(() => git(s.wt, "rebase", backend, "main"));
+    stopped(/in the middle of a rebase of cstack\/1-/);
+    git(s.wt, "rebase", "--abort");
+  }
+  git(s.wt, "checkout", "-q", "--detach");
+  stopped(/on a detached HEAD/);
+  git(s.wt, "checkout", "-q", "-b", "elsewhere");
+  stopped(/on elsewhere/);
+  git(s.wt, "checkout", "-q", BRANCH);
+  assert.equal(git(s.wt, "rev-parse", "HEAD"), head, "nothing was touched");
+  assert.equal(s.step("start").code, 0);
+});
+
+test("start --base makes a takeover branch, also after an empty one was removed", () => {
+  const s = started();
+  const theirs = path.join(s.base, "theirs");
+  git(s.root, "worktree", "add", "-q", "-b", "original", theirs);
+  const head = commit(theirs, { "src/theirs.js": "1\n" }, "Theirs");
+  git(s.root, "worktree", "remove", s.wt);
+  git(s.root, "branch", "-D", BRANCH);
+  const res = s.step("start", ["--base", head]);
+  assert.equal(res.code, 0, res.out + res.err);
+  assert.equal(git(s.wt, "rev-parse", "HEAD"), head);
+});
+
 test("a resumed unit with a stale profile hears of the batches only while the intake is still ahead", () => {
   const s = started();
   commit(s.wt, { "src/sub.js": "1\n" }, `Add subtract${TRAILERS}`);

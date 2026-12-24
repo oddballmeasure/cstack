@@ -1,4 +1,4 @@
-// unit-step.mjs on GitHub, through the fake gh, which can show any merge state and any failure.
+// unit-step.mjs on GitHub and GitLab, through the fake gh and glab, which can show any merge state and any failure.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -75,7 +75,8 @@ test("finish routes each merge gate finding, and never merges past one", () => {
   for (const views of [[down], [{}, down]]) {
     const res = s.gh("finish", { views });
     assert.deepEqual([res.json.failure.gate, ...route(res)], ["forge.mjs change view", null, "11 Merge gate"]);
-    assert.match(res.json.next.action, /nobody knows whether PR #5 merged/);
+    assert.match(res.json.next.action, /nobody knows whether PR #5 merged.*report the error/);
+    assert.doesNotMatch(res.json.next.action, /failure github/);
   }
   // The gate died without a report: the forge says whether it had merged.
   const open = s.gh("finish", { views: [{}, down, {}] });
@@ -105,7 +106,12 @@ test("finish leaves a merge only a person may do, or an approval, to the coordin
 test("finish on a PR that is already merged", () => {
   const s = onGitHub({ autonomy: "send" });
   const merged = { state: "MERGED", mergeCommit: { oid: "a".repeat(40) } };
-  assert.deepEqual(route(s.gh("finish", { views: [{ state: "MERGED" }] })), [null, "11 Merge gate"]);
+  const nowhere = s.gh("finish", { views: [{ state: "MERGED", baseRefName: "gone" }] });
+  assert.deepEqual(route(nowhere), [null, "11 Merge gate"]);
+  assert.match(nowhere.json.failure.error, /gone/, "a base that cannot be fetched proves nothing");
+  // start asks for the issue after a merge, and no answer never fails the unit.
+  const blind = s.gh("start", { views: [merged], rules: [{ match: "^issue view 1", responses: [{ code: 1, stderr: "HTTP 502" }] }] });
+  assert.deepEqual([...route(blind), blind.json.failure.gate], [null, "1 Claim", "forge.mjs issue view"]);
   const other = s.gh("finish", { views: [{ ...merged, headRefOid: s.baseSha }] });
   assert.deepEqual(route(other), [null, "12 Settle"]);
   assert.match(other.json.next.action, /never verified/);
@@ -131,6 +137,39 @@ test("finish on a PR that is already merged", () => {
   assert.deepEqual([broken.json.failure.stage, broken.json.failure.kind, broken.json.next.stage], ["12 Settle", null, "12 Settle"]);
   assert.equal(s.orch("unit", "get", "U1").json.state, "merged");
   assert.equal(s.gh("finish", { views: [merged] }).code, 0);
+});
+
+// The PR merged and nobody recorded it, on a forge that names no merge commit.
+test("finish settles a fast-forward merge once the fetched base holds the head", () => {
+  const s = onGitHub({ autonomy: "send", forge: "gitlab" });
+  const scenario = path.join(s.base, "glab.json");
+  const mr = { iid: 5, web_url: "u", state: "merged", draft: false, sha: s.head, source_branch: BRANCH, target_branch: "main", detailed_merge_status: "not_open", merge_commit_sha: null, squash_commit_sha: null, title: "t", description: "Closes #1\n\nProof: p\n", author: { username: "a" } };
+  const issue = { iid: 1, title: TITLE, description: "b", state: "closed", labels: ["cstack:in-progress"], web_url: "u", author: { username: "a" }, created_at: "x" };
+  writeFileSync(scenario, JSON.stringify({ rules: [
+    { match: "GET projects/o%2Fr/merge_requests/5/changes", responses: [{ json: { changes: [{ new_path: "src/sub.js" }] } }] },
+    { match: "GET projects/o%2Fr/merge_requests/5/commits", responses: [{ json: [{}] }] },
+    { match: "GET projects/o%2Fr/merge_requests/5/approvals", responses: [{ json: { approvals_left: 0 } }] },
+    { match: "GET projects/o%2Fr/merge_requests/5", responses: [{ json: mr }] },
+    { match: "GET projects/o%2Fr/issues/1/notes", responses: [{ json: [] }] },
+    { match: "GET projects/o%2Fr/issues/1", responses: [{ json: issue }] },
+    { match: "(PUT|POST) projects/o%2Fr/issues/1", responses: [{ json: {} }] },
+  ] }));
+  const finish = () => s.step("finish", [], { FAKE_GLAB_SCENARIO: scenario, FAKE_GLAB_LOG: `${scenario}.log` });
+
+  // Not on the base yet, or a squash: a retry with a limit, and nothing is recorded.
+  const early = finish();
+  assert.deepEqual([early.code, ...route(early), early.json.failure.findings[0].check], [1, null, "11 Merge gate", "merge sha"]);
+  assert.match(early.json.next.action, /at most twice, then report the error/);
+  assert.equal(s.orch("unit", "get", "U1").json.state, "pr-open");
+  assert.doesNotMatch(readFileSync(`${scenario}.log`, "utf8"), /PUT|POST/);
+
+  git(s.wt, "push", "-q", "origin", `${s.head}:refs/heads/main`);
+  const res = finish();
+  assert.equal(res.code, 0, res.out + res.err);
+  assert.deepEqual([res.json.verdict, res.json.merge_sha, res.json.sha], ["Merged", s.head, s.head]);
+  const unit = s.orch("unit", "get", "U1").json;
+  assert.deepEqual([unit.state, unit.sha], ["merged", s.head]);
+  assert.match(readFileSync(`${scenario}.log`, "utf8"), /POST projects\/o%2Fr\/issues\/1\/notes/);
 });
 
 test("start and ship report forge failures as kind github", () => {

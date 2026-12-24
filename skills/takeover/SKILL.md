@@ -40,7 +40,15 @@ When it differs or is null, the PR comes from a fork: fetch the forge's change r
 
 A branch source has no PR record: run `git -C <repo> fetch origin <branch>`, take `head` from `git -C <repo> rev-parse origin/<branch>`, and isolate with `--base origin/<branch>` instead of the PR ref below.
 
-Then isolate:
+Inside a unit, run only the command below, not the isolate and register commands after it. `unit-step.mjs start` creates the branch at the original head, creates `<wt>`, and registers the branch in the unit's store:
+
+```bash
+node <root>/gates/unit-step.mjs start --repo-dir <repo> --issue <N> [--run <slug> --unit <unit>] --base origin/takeover-<n>
+```
+
+`--base` has no effect on a branch that exists. If `start` already ran without it, and both `git -C <repo> log <base>..<branch>` and `git -C <wt> status --porcelain` print nothing, remove the empty branch with `git -C <repo> worktree remove <wt>` and `git -C <repo> branch -D <branch>`, then run the command above. If either prints something, stop and settle `needs-human`.
+
+Outside a unit, isolate:
 
 ```bash
 node <root>/gates/isolate.mjs <repo> <branch> <worktree> --base origin/takeover-<n>
@@ -48,13 +56,15 @@ node <root>/gates/isolate.mjs <repo> <branch> <worktree> --base origin/takeover-
 
 Name the branch `cstack/<N>-<slug>` when an issue `N` exists (`docs/unit-flow.md`), else `cstack/takeover-<n>`. The branch starts at the original head, so it keeps the original commits, authors and `Co-authored-by` trailers. Add your fixes as separate commits on top.
 
-Register the branch in a run store, so the ledger and the publish gate know it. Inside a unit, the unit's store and id already exist: run only `unit set <unit> --branch <branch>`, and use the unit's own `<wt>` as `<worktree>`: `unit-step.mjs` works in no other directory and stops when the branch is checked out elsewhere. For an in-place continuation in the person's own worktree, run the gates of each stage directly, not `unit-step.mjs`. Outside a run, the store is `<repo>/.cstack/runs/takeover-<n>/` and the unit id is `takeover-<n>`:
+Register the branch in a run store, so the ledger and the publish gate know it. The store is `<repo>/.cstack/runs/takeover-<n>/` and the unit id is `takeover-<n>`:
 
 ```bash
 node <root>/gates/orch.mjs --store <store> init
 node <root>/gates/orch.mjs --store <store> unit add takeover-<n> --track takeover
 node <root>/gates/orch.mjs --store <store> unit set takeover-<n> --branch <branch>
 ```
+
+For an in-place continuation in the person's own worktree, run the gates of each stage directly. `unit-step.mjs` works only in the unit's own `<wt>`, and stops when the branch is checked out elsewhere.
 
 The original commits carry no cstack trailers. Every commit gate the coordinator runs on this branch passes `--inherited <sha>`, so the trailer rule checks only commits after the original head. The diff, path and test checks still cover the whole branch. The gate rejects a value that is not a full SHA strictly behind HEAD, and then exempts nothing.
 

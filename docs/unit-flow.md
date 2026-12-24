@@ -62,7 +62,7 @@ Isolate runs before profile and intake, so explorers and planners read code only
 
 | Command | Stages | Stops when |
 |---|---|---|
-| `start` | resume check, 0, 1, 2, the check of 3 | the PR already merged, the branch is someone else's, a gate fails, or the profile check is done |
+| `start` | resume check, 0, 1, 2, the check of 3 | the PR already merged, the issue was reopened after that, the branch is someone else's, the worktree is in a rebase or off its branch, a gate fails, or the profile check is done |
 | `profile` | the merge, the hashes and the gate of 3 | the profile is not complete |
 | `ship` | 7, 8, the search for an open PR | the ledger does not approve HEAD, the sync made a new HEAD or conflicts, or publish fails |
 | `finish` | 11, 12 (outcomes merged and merge-ready) | the merge gate does not pass, or auto-merge is on under `stop` |

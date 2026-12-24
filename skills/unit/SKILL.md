@@ -54,7 +54,9 @@ Read config with `jq` from `<repo>/.cstack/config.json`. Without a config, stop.
 | `<step> finish` | 11 and 12 |
 
 - `ok: true`: the step reached its end. Do what `next` says.
-- `ok: false`: a stage stopped it. `failure.findings` holds the gate's findings. When `failure.kind` is set, the unit failed with that kind (**On failure**). Otherwise follow `next`, which is a back edge or a decision, and count it against its limit. A merged unit never fails: when a step after the merge breaks, run `<step> finish` again.
+- `ok: false` with a `failure`: a stage stopped it. `failure.findings` holds the gate's findings. When `failure.kind` is set, the unit failed with that kind (**On failure**). When it is null, follow `next`, which is a back edge or a decision, and count it against its limit.
+- `ok: false` with `failure: null`: every gate passed, but the step cannot go on without you. There are no findings to repair and nothing failed. Do what `next` says. This happens when `ship` merged the base into the branch (`sync: "merged"`), and when `finish` found auto-merge on under autonomy `stop`.
+- A merged unit never fails, and neither does one whose merge state is unknown. When `next` says to run the step again, do so at most twice, then report the error. Do not settle it as failed.
 - Exit 2 with no JSON: a usage or environment error. Fix the command once.
 - After a crash or a timeout, run the same command again. It repeats nothing that is done.
 
@@ -112,7 +114,7 @@ If the log already has rows from another run, write a `start` row first, as `cst
 
 One call runs these stages in order and stops at the first that fails:
 
-- **Resume check.** Nothing is claimed when the unit's PR has already merged (`next` is `finish`), when `<branch>` is checked out outside `<wt>`, or when origin holds commits of `<branch>` that the local branch lacks. The last two need a decision: a fresh branch could replace someone's commits.
+- **Resume check.** Nothing is claimed when the unit's PR has already merged (`next` is `finish`), when a person reopened the issue after that merge was settled, when `<branch>` is checked out outside `<wt>`, when `<wt>` is in a rebase or off its branch, or when origin holds commits of `<branch>` that the local branch lacks. All but the first need a decision: going on could mark new work done, or lose someone's commits.
 - **0 Preflight** (`cstack:doctor`, `doctor.mjs`), on every start. Fail: failure `setup`. Report the findings.
 - **1 Claim** (`cstack:settle`, `settle.mjs --state in-progress`). Standalone, it creates the store and the unit. Under orchestrate, the unit must exist and name issue `<N>`. Fail: failure `github`.
 - **2 Isolate** (`isolate.mjs --resume`). It creates `<wt>`, or checks again that the existing one holds no hidden file. A new branch starts at the fetched `origin/<base_branch>`, or at the local `<base_branch>` with no `origin` remote. `--base <ref>` starts it elsewhere, for `cstack:takeover`. Fail: failure `git`.

@@ -5,8 +5,9 @@
 //        unit-step.mjs ship    --repo-dir <repo> --issue <N> [--run <slug> --unit <id>]
 //        unit-step.mjs finish  --repo-dir <repo> --issue <N> [--run <slug> --unit <id>]
 //   start    resume detection, 0 preflight, 1 claim, 2 isolate, the stage 3 profile check. --base goes to isolate.mjs.
-//            Before it claims, it stops when the unit's PR has merged, when the branch is checked out outside the unit's
-//            own worktree directory, or when origin holds commits of the branch that the local one lacks.
+//            Before it claims, it stops when the unit's PR has merged, when the issue was reopened after that merge was
+//            settled, when the branch is checked out outside the unit's own worktree directory, when that worktree is
+//            in a rebase or off its branch, or when origin holds commits of the branch that the local one lacks.
 //   profile  merge explorer entries into <repo>/.cstack/profile.json, write their hashes, run the stage 3 gate again.
 //   ship     7 sync, 8 publish, record the sha, look for the open change. Refuses a HEAD the ledger does not approve.
 //   finish   11 merge gate, record the merge, 12 settle, the ledger row and the issue state.
@@ -17,7 +18,8 @@
 // run-settings.mjs reports autonomy send.
 // Prints one JSON object (--json is accepted and changes nothing):
 //   {step, ok, names, stages: [{stage, result: pass|skip|fail, evidence}], failure, next: {stage, action}, ...}
-//   ok       the step reached its end. Otherwise read next.
+//   ok       the step reached its end. Otherwise read next. False with a null failure: every gate passed, but the
+//            coordinator must act before the unit goes on.
 //   names    absolute repo, store and worktree; unit, issue, branch, base
 //   failure  null, or {stage, kind, gate, exit, findings: [{check, detail}], error}. kind is the failure kind to settle
 //            with. A null kind means next is a back edge or another decision, not a failed unit. Once the PR is merged,
@@ -35,7 +37,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { main, parseArgs, UsageError, loadConfig, run, git, gitOut } from "./lib/common.mjs";
 import { worktreeRoot } from "./lib/permissions.mjs";
-import { pathInside, sameDir, worktreeOf } from "./lib/repo.mjs";
+import { pathInside, sameDir, worktreeOf, worktreeOff } from "./lib/repo.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -153,13 +155,14 @@ class Step {
     const at = worktreeOf(this.root, branch);
     this.onDisk = at !== null && sameDir(at, worktree);
     this.elsewhere = this.onDisk ? null : at;
+    this.off = at ? null : worktreeOff(this.root, branch, worktree);
     this.remote = git(this.root, ["remote"]).stdout.split("\n").includes("origin");
     Object.assign(this.names, { branch, worktree, base: `${this.remote ? "origin/" : ""}${this.config.base_branch}` });
   }
   // The unit's PR as the forge shows it now. No answer is not a failed unit: the PR may have merged.
   change(stage) {
     const r = this.forge("change", "view", this.row.pr);
-    if (r.code !== 0) this.stop(stage, "forge.mjs change view", r, null, next(stage, `The forge did not answer, so nobody knows whether PR #${this.row.pr} merged. Run unit-step.mjs ${this.report.step} again. If it fails twice, report failure github and that the merge state is unknown.`));
+    if (r.code !== 0) this.stop(stage, "forge.mjs change view", r, null, next(stage, `The forge did not answer, so nobody knows whether PR #${this.row.pr} merged. Run unit-step.mjs ${this.report.step} again. If it fails twice, report the error and that the merge state is unknown. Never settle the unit as failed while that is unknown.`));
     if (r.json.state === "merged") this.merged = true;
     return r.json;
   }
@@ -170,7 +173,8 @@ class Step {
     this.useUnit(r.json);
   }
   requireWorktree() {
-    if (!this.onDisk) throw new UsageError(`unit ${this.unit} has no worktree of its own on disk${this.elsewhere ? ` (its branch is checked out in ${this.elsewhere})` : ""}; run unit-step.mjs start first`);
+    const why = this.elsewhere ? ` (its branch is checked out in ${this.elsewhere})` : this.off ? ` (${this.off.dir} is ${this.off.state})` : "";
+    if (!this.onDisk) throw new UsageError(`unit ${this.unit} has no worktree of its own on disk${why}; run unit-step.mjs start first`);
     return this.names.worktree;
   }
 }
@@ -212,11 +216,16 @@ function names(s) {
 
 // Stop before the claim when the branch is someone else's: checked out outside the unit's directory, or on origin with
 // commits the local branch does not hold. A fresh branch would take the first over, and its push would replace the second.
+// A worktree in a rebase or off its branch may hold work that only a person can judge, so that stops here too.
 function guardBranch(s) {
   const { branch, worktree } = s.names;
   const stop = (detail, action) => s.stop(ISOLATE, "unit-step.mjs", { code: 1, stderr: "" }, null, next(ISOLATE, action), [{ check: "branch", detail }]);
   if (s.elsewhere) {
     stop(`${branch} is checked out in ${s.elsewhere}, not in ${worktree}`, "Settle as needs a decision (cstack:settle): the person who owns that worktree frees the branch. To continue in it on their request, follow cstack:takeover, which runs the gates directly.");
+  }
+  if (s.off) {
+    const fix = s.off.state.includes("rebase") ? `finish or abort the rebase (git -C ${s.off.dir} rebase --continue, or --abort)` : `keep any commits or changes it holds, then put it back on the branch (git -C ${s.off.dir} switch ${branch})`;
+    stop(`${s.off.dir} is ${s.off.state}`, `The worktree is ${s.off.state}. Do not repair or remove it yourself. Settle as needs a decision (cstack:settle): a person must ${fix}. Then run start again.`);
   }
   s.remoteHead = "";
   if (!s.remote) return;
@@ -297,6 +306,16 @@ function afterStart(s, { resume, profile }) {
   return next("4 Intake", `Run cstack:intake.${later}`);
 }
 
+// The unit's PR has merged. finish records and settles what a crash left out. But an issue that is open again after
+// its outcome comment was posted was reopened by a person: finish would only mark it done a second time.
+function afterMerge(s, then) {
+  const issue = s.forge("issue", "view", s.args.issue);
+  if (issue.code !== 0) s.stop(CLAIM, "forge.mjs issue view", issue, null, next(CLAIM, `PR #${s.row.pr} is merged, but the forge did not show the issue. Run start again. If it fails twice, report the error. Never settle a merged unit as failed.`));
+  const settled = issue.json.comments.some((c) => c.body.trim().startsWith(`cstack resolved this in #${s.row.pr} `));
+  if (issue.json.state !== "open" || !settled) return then;
+  return s.stop(CLAIM, "forge.mjs issue view", { code: 1, stderr: "" }, null, next(SETTLE, `Issue #${s.args.issue} was reopened after PR #${s.row.pr} resolved it, and this unit is finished. Do not run finish. Settle as needs a decision (cstack:settle): the remaining work needs a new issue or a new run.`), [{ check: "issue state", detail: `issue #${s.args.issue} is open again, and its outcome comment for merged PR #${s.row.pr} is already posted` }]);
+}
+
 function start(s) {
   if (!s.args.run) {
     const init = s.orch("init");
@@ -306,11 +325,11 @@ function start(s) {
   if (got.code !== 0 && !s.args.run) got = s.orch("unit", "add", s.unit, "--track", "issue", "--issue", s.args.issue, "--state", "ready");
   if (got.code !== 0) s.fail(CLAIM, "orch.mjs unit get", got, "setup");
   s.useUnit(got.json);
-  if (["merged", "done"].includes(s.row.state)) return next(SETTLE, "The unit is already merged. Run unit-step.mjs finish, which settles only what is missing.");
+  if (["merged", "done"].includes(s.row.state)) return afterMerge(s, next(SETTLE, "The unit is already merged. Run unit-step.mjs finish, which settles only what is missing."));
   // The forge knows of a merge that a crash kept out of the store. origin/<base> then holds the branch, so git would
   // show a unit with nothing done.
   const change = s.row.pr ? s.change(CLAIM) : null;
-  if (change?.state === "merged") return next(MERGE, `PR #${change.id} is already merged. Run unit-step.mjs finish, which records the merge and settles the issue.`);
+  if (change?.state === "merged") return afterMerge(s, next(MERGE, `PR #${change.id} is already merged. Run unit-step.mjs finish, which records the merge and settles the issue.`));
   const standing = s.orch("standing", "show");
   if (standing.code !== 0) s.fail(CLAIM, "orch.mjs standing show", standing, "setup");
   s.report.standing = standing.json.map((o) => o.line);
@@ -491,8 +510,18 @@ function settleAs(s, outcome, state, lines) {
   const file = path.join(s.store, `comment-${s.unit}-${outcome}.md`);
   writeFileSync(file, `${lines.join("\n")}\n\n${readFileSync(path.join(ROOT, "templates/footer.md"), "utf8").trim()}\n`);
   const r = s.gate("settle.mjs", [s.args.issue, "--state", state, "--comment-file", file, "--repo-dir", s.root]);
-  if (r.code !== 0) s.stop(SETTLE, "settle.mjs", r, null, next(SETTLE, "Run finish again: it repeats only what is missing. If it fails twice, report failure github."));
+  if (r.code !== 0) s.stop(SETTLE, "settle.mjs", r, null, next(SETTLE, "Run finish again: it repeats only what is missing. If it fails twice, report the error. Never settle the unit as failed."));
   s.pass(SETTLE, `settled issue #${s.args.issue} as ${outcome}`, `the outcome of PR #${s.row.pr}`, `gate settle: approved, ${file}`);
+}
+
+// The commit a merged change put on its base. A fast-forward merge makes no merge commit, so the head itself is on the
+// base. The fetched base must show that: a forge can also be slow to name a merge commit, and a squash leaves the head out.
+function mergedAs(s, c) {
+  if (c.mergeSha) return c.mergeSha;
+  const base = `refs/remotes/origin/${c.base}`;
+  const fetch = git(s.root, ["fetch", "--quiet", "origin", `+refs/heads/${c.base}:${base}`]);
+  if (fetch.code === 0 && git(s.root, ["merge-base", "--is-ancestor", c.head, base]).code === 0) return c.head;
+  return s.stop(MERGE, "forge.mjs change view", { ...fetch, code: 1 }, null, next(MERGE, `PR #${c.id} is merged, but its merge commit is not known yet. Run finish again, at most twice, then report the error. Never settle a merged unit as failed.`), [{ check: "merge sha", detail: `the forge names no merge commit, and origin/${c.base} does not show the head ${short(c.head)}` }]);
 }
 
 function finish(s) {
@@ -501,12 +530,11 @@ function finish(s) {
   if (!pr) throw new UsageError(`unit ${s.unit} has no PR recorded; run cstack:file-pr first`);
   let c = s.change(MERGE);
   s.report.pr = c.id;
-  let mergeSha = c.state === "merged" ? c.mergeSha : null;
+  let mergeSha = c.state === "merged" ? mergedAs(s, c) : null;
   let why = "the forge shows it merged before this step ran; the ledger approves its head";
   let evidence = "forge change view";
 
   if (c.state === "merged") {
-    if (!mergeSha) s.stop(MERGE, "forge.mjs change view", { code: 1, stderr: "" }, null, next(MERGE, "The forge shows no merge commit yet. Run finish again."), [{ check: "merge sha", detail: `PR #${pr} is merged, but the forge names no merge commit` }]);
     const ledger = s.orch("ledger", "check", s.unit, c.head);
     if (ledger.code > 1) s.fail(MERGE, "orch.mjs ledger check", ledger, "setup");
     if (ledger.code === 1) {
