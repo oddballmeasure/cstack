@@ -278,7 +278,7 @@ function main() {
     block("headless-foreground-agents", "in a headless session cstack launched, a background subagent dies when the turn ends. Spawn it again with run_in_background: false and wait for its result. To run several at once, put them in one message.");
   }
   if (bash && input.agent_id && ti.run_in_background === true) {
-    block("no-subagent-background", "a subagent's background command is killed when the session ends, and its result never reaches it. Run it in the foreground, with a Bash timeout of up to 600000 ms.");
+    block("no-subagent-background", "a subagent's background command is killed when the session ends, and its result never reaches it. Run it in the foreground, with a timeout up to the maximum the Bash tool states.");
   }
   if (bash) checkBash(ti.command);
   checkHide(tool, ti, patched, cwd);

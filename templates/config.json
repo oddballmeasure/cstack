@@ -45,7 +45,7 @@
   "limits": {
     "coder_attempts": 3,
     "verify_rounds": 2,
-    "ci_repair_rounds": 1,
+    "ci_repair_rounds": 2,
     "base_sync_rounds": 2,
     "review_rounds": 3,
     "test_timeout_seconds": 1500,

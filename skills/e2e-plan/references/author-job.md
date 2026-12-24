@@ -15,7 +15,7 @@ The e2e author runs these steps, from step 5 of `cstack:e2e-plan`. `<root>`, `<s
    - Write the lane's evidence (command, stdout, stderr, exit code, or a screenshot) to its evidence path. Take `<run>` from env `CSTACK_E2E_RUN`, else `local`.
    - No dependency the repo does not already have, unless the spec allows it.
    Commit the suite with the trailers in the agent file.
-6. **Red check.** Run the suite at the worktree head through the grader:
+6. **Red check.** Run the suite at the worktree head through the grader, with the maximum timeout your Bash tool states:
    ```sh
    CSTACK_ROLE=grader node <root>/gates/run-e2e.mjs <wt> --json
    ```
