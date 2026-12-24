@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { Gate, main, parseArgs, UsageError, loadConfig, run } from "./lib/common.mjs";
 import { openForge } from "./lib/forge.mjs";
 import { openStore } from "./lib/store.mjs";
-import { effectiveAutonomy, mergeJudged } from "./lib/run.mjs";
+import { effectiveAutonomy, mergeJudged, readPostMergeRows } from "./lib/run.mjs";
 import { notBefore, workerFile, workerName, workerState } from "./lib/workers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -190,7 +190,10 @@ function due(gate, ctx) {
   const reasons = [];
   for (const r of rows) {
     if (r.inbox) reasons.push(`${r.slug}: inbox ${r.inbox}`);
-    if (r.judge) reasons.push(`${r.slug}: merge to judge`);
+    // An interrupted filing stays unjudged until a person settles it, so it would wake a model on every check.
+    const filing = readPostMergeRows(path.join(r.store, "post-merge.tsv")).findLast((m) => m.pr === r.pr)?.state === "filing";
+    if (r.judge && filing) gate.pass(r.slug, "a follow-up filing was interrupted; a person must settle it in post-merge.tsv");
+    else if (r.judge) reasons.push(`${r.slug}: merge to judge`);
     if (r.orphan && !paused) reasons.push(`${r.slug}: orphan`);
   }
   if (!paused) {

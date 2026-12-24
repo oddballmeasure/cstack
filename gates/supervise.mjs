@@ -142,8 +142,8 @@ function daemonFile(args) {
     say(`remove: schtasks /Delete /TN "cstack\\${name}" /F`);
     return 0;
   }
-  say("detached: this host has no service manager cstack supports, so the daemon cannot survive a logout or reboot. Run it in a terminal:");
-  say(`  ${runArgv.join(" ")}`);
+  say("detached: this host has no service manager cstack supports, so the daemon cannot survive a logout or reboot. Each run is one tick. Repeat it in a terminal:");
+  say(`  while :; do ${runArgv.join(" ")}; sleep 600; done`);
   return 0;
 }
 

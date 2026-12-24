@@ -274,7 +274,7 @@ test("daemon-file per backend", () => {
   const win = file("taskscheduler");
   assert.match(win.out, /schtasks \/Create \/TN "cstack\\cstack-daemon-repo" .* \/SC MINUTE \/MO 10 \/F/);
   assert.match(readFileSync(path.join(r.root, ".cstack/daemon/cstack-daemon-repo.cmd"), "utf8"), /daemon-run.*>> ".*daemon\.log" 2>&1/);
-  assert.match(file("detached").out, /cannot survive a logout or reboot/);
+  assert.match(file("detached").out, /cannot survive a logout or reboot[^]*while :; do .* daemon-run .*; sleep 600; done/, "daemon-run is one tick, so the command repeats it");
 
 });
 
@@ -299,8 +299,14 @@ test("daemon-run starts claude only when a tick has something to do", () => {
   assert.deepEqual(s.calls("FAKE_CLAUDE_LOG"), [], "an idle tick starts no model session");
   assert.equal(existsSync(settings), false);
 
-  const busy = run(ready, { ANTHROPIC_API_KEY: "sk-test", CSTACK_PROGRAM_AUTONOMY: "send" });
+  const envLog = path.join(s.dir, "claude-env.json");
+  const busy = run(ready, { ANTHROPIC_API_KEY: "sk-test", CSTACK_PROGRAM_AUTONOMY: "send", FAKE_CLAUDE_ENV: envLog });
   assert.equal(busy.code, 0, busy.err);
+  assert.deepEqual(
+    JSON.parse(readFileSync(envLog, "utf8")),
+    { ANTHROPIC_API_KEY: null, ANTHROPIC_AUTH_TOKEN: null, CSTACK_PROGRAM_AUTONOMY: null, CSTACK_COORDINATOR: "1", CSTACK_HEADLESS: "1" },
+    "the session bills the subscription and takes its autonomy from config",
+  );
   assert.ok(existsSync(settings));
   const argv = JSON.parse(s.calls("FAKE_CLAUDE_LOG")[0]);
   assert.deepEqual(argv.slice(0, 2), ["-p", "--output-format"]);

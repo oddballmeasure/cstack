@@ -252,8 +252,13 @@ test("due: exit 3 when a tick has nothing to do, exit 0 with a reason for each t
   const idle = daemon();
   idle.unit(2, "done");
   idle.unit(4, "in-progress", { launched: true, worker: "active" });
-  const none = idle.tick(["due"], { rules: rules() });
+  idle.unit(6, "merged", { pr: 9 });
+  writeFileSync(path.join(idle.store(6), "post-merge.tsv"), "ts\tunit\tpr\tmerge_sha\tstate\tdetail\nt\tU1\t9\tabc\tfiling\tx\n");
+  idle.unit(12, "ready");
+  write(idle.store(12), "workers/U1.not-before", `${new Date(Date.now() + DAY).toISOString()}\n`);
+  const none = idle.tick(["due"], { rules: rules({ ready: [{ number: 12, title: "usage limited", createdAt: at }] }) });
   assert.equal(none.code, 3, none.out + none.err);
+  assert.match(pass(none, "issue-6"), /filing was interrupted/, "a person settles it, so it must not wake a model on every check");
   assert.equal(none.json.due, false);
   assert.equal(pass(none, "due"), "nothing to do");
 
