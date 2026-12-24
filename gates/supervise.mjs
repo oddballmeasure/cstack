@@ -12,8 +12,9 @@
 //   supervise.mjs stop <name>|<prefix>*                        stop one session, or every session whose name starts with prefix
 //   supervise.mjs daemon-file --repo-dir <d> [--plugin-dir <d>] [--out <dir>]
 //                                                              write the daemon's service file for this host and print how to install it
-//   supervise.mjs daemon-run --repo-dir <d> [--plugin-dir <d>] the daemon's own command: coordinator allowlist, then `claude -p "/loop 10m /cstack:daemon"`;
-//                                                              exit 0 when claude exits 0, else 1
+//   supervise.mjs daemon-run --repo-dir <d> [--plugin-dir <d>] one daemon tick: `daemon-tick.mjs due`, then, only when something is due, the
+//                                                              coordinator allowlist and `claude -p "/cstack:daemon"`. The service restarts it every
+//                                                              10 minutes. Exit 0 when idle or claude exits 0, 1 when claude fails, 2 when a gate fails
 // Exit 0 on success, 3 on a wait timeout, 2 on usage errors or a failed start.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -84,21 +85,24 @@ function stop(target) {
 
 // The daemon's argv after the coordinator allowlist is written, shared by daemon-run and the service files.
 function daemonClaude(repo, plugin) {
-  return ["claude", "-p", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--plugin-dir", plugin, "--permission-mode", "dontAsk", "--settings", path.join(repo, ".cstack", "permissions", "coordinator.json"), "/loop 10m /cstack:daemon"];
+  return ["claude", "-p", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--plugin-dir", plugin, "--permission-mode", "dontAsk", "--settings", path.join(repo, ".cstack", "permissions", "coordinator.json"), "/cstack:daemon"];
 }
 
 function daemonRun(args) {
   if (!args["repo-dir"]) throw new UsageError("usage: supervise.mjs daemon-run --repo-dir <d> [--plugin-dir <d>]");
   const repo = path.resolve(args["repo-dir"]);
   const plugin = path.resolve(args["plugin-dir"] || PLUGIN_ROOT);
-  const settings = spawnSync(process.execPath, [path.join(plugin, "gates", "run-settings.mjs"), "--permissions", "coordinator", "--repo-dir", repo, "--plugin-dir", plugin, "--out", path.join(repo, ".cstack", "permissions", "coordinator.json")], { stdio: "inherit" });
-  if (settings.status !== 0) return 2;
   const env = { ...process.env, CSTACK_COORDINATOR: "1", CSTACK_HEADLESS: "1" };
   // launchd gives a job a minimal PATH. Windows already has the full one, under its own key.
   /* node:coverage disable */
   if (process.platform !== "win32") env.PATH = `${process.env.PATH}:${workerPath()}`;
   /* node:coverage enable */
   for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CSTACK_PROGRAM_AUTONOMY"]) delete env[k];
+  const due = spawnSync(process.execPath, [path.join(plugin, "gates", "daemon-tick.mjs"), "due", "--repo-dir", repo], { stdio: "inherit", env });
+  if (due.status === 3) return 0;
+  if (due.status !== 0) return 2;
+  const settings = spawnSync(process.execPath, [path.join(plugin, "gates", "run-settings.mjs"), "--permissions", "coordinator", "--repo-dir", repo, "--plugin-dir", plugin, "--out", path.join(repo, ".cstack", "permissions", "coordinator.json")], { stdio: "inherit" });
+  if (settings.status !== 0) return 2;
   const cmd = resolveCommand(daemonClaude(repo, plugin), env);
   const r = spawnSync(cmd.file, cmd.args, { cwd: repo, env, stdio: "inherit", windowsVerbatimArguments: cmd.verbatim });
   return r.status === 0 ? 0 : 1;

@@ -242,15 +242,54 @@ test("retry: requeues retryable failures older than the window, once", () => {
   assert.match(gate("orch.mjs", ["--store", d.store(24), "unit", "get", "U1"]).out, /\terror\t/);
 });
 
-test("the systemd user unit runs the loop prompt as a coordinator, on the subscription, with an explicit PATH", () => {
+test("due: exit 3 when a tick has nothing to do, exit 0 with a reason for each thing it would act on", () => {
+  const at = new Date(Date.now() - DAY).toISOString();
+  const rules = ({ ready = [], errored = [] } = {}) => [
+    { match: "^issue list --repo o/r --state open --label cstack:ready", responses: [{ json: ready }] },
+    { match: "^issue list --repo o/r --state open --label cstack:in-progress", responses: [{ json: [] }] },
+    { match: "^issue list --repo o/r --state open --label cstack:error", responses: [{ json: errored }] },
+  ];
+  const idle = daemon();
+  idle.unit(2, "done");
+  idle.unit(4, "in-progress", { launched: true, worker: "active" });
+  const none = idle.tick(["due"], { rules: rules() });
+  assert.equal(none.code, 3, none.out + none.err);
+  assert.equal(none.json.due, false);
+  assert.equal(pass(none, "due"), "nothing to do");
+
+  const d = daemon({ parallel: 3, retry_after_hours: 24 });
+  d.unit(4, "in-progress", { launched: true, worker: "failed" });
+  d.unit(5, "merged", { pr: 9 });
+  d.orch(5, "inbox", "push", "worker", "U1", "merged");
+  for (const [issue, days] of [[7, 2], [8, 0]]) {
+    d.unit(issue, "error");
+    const f = path.join(d.store(issue), "failure-U1.txt");
+    writeFileSync(f, "cstack stopped at 10 Babysit (ci_failed): lint\n");
+    const t = (Date.now() - days * DAY) / 1000;
+    utimesSync(f, t, t);
+  }
+  const busy = { ready: [{ number: 9, title: "queued", createdAt: at }], errored: [{ number: 7 }, { number: 8 }] };
+  const some = d.tick(["due"], { rules: rules(busy) });
+  assert.equal(some.code, 0, some.out + some.err);
+  assert.deepEqual(some.json.reasons, ["issue-4: orphan", "issue-5: inbox 1", "issue-5: merge to judge", "#9: ready to launch", "#7: retry due"]);
+
+  writeFileSync(path.join(d.root, ".cstack/daemon.stop"), "setup\n");
+  const paused = d.tick(["due"], { rules: rules(busy) });
+  assert.equal(paused.code, 0);
+  assert.deepEqual(paused.json.reasons, ["issue-5: inbox 1", "issue-5: merge to judge"], "a paused daemon still drains and lands");
+  writeFileSync(path.join(idle.root, ".cstack/daemon.stop"), "setup\n");
+  const held = idle.tick(["due"], { rules: rules(busy) });
+  assert.equal(held.code, 3, "a paused daemon launches nothing, so ready issues do not wake it");
+  assert.equal(pass(held, "due"), "nothing to do (paused)");
+  assert.equal(d.tick(["due", "x"]).code, 2);
+});
+
+test("the systemd user unit runs daemon-run as a coordinator every 10 minutes, on the subscription, with an explicit PATH", () => {
   const unit = readFileSync(path.resolve("skills/daemon/references/cstack-daemon@.service"), "utf8");
   const exec = unit.split("\n").find((l) => l.startsWith("ExecStart="));
-  assert.match(exec, /-u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CSTACK_PROGRAM_AUTONOMY claude -p /);
-  assert.match(exec, /--strict-mcp-config/);
+  assert.equal(exec, "ExecStart=/usr/bin/env node ${CSTACK_PLUGIN}/gates/supervise.mjs daemon-run --repo-dir /%I --plugin-dir ${CSTACK_PLUGIN}");
+  assert.match(unit, /^Restart=always\nRestartSec=600$/m);
   assert.doesNotMatch(unit, /dangerously|bypassPermissions/);
-  assert.match(exec, /--permission-mode dontAsk --settings \/%I\/\.cstack\/permissions\/coordinator\.json /);
-  assert.match(unit, /^ExecStartPre=\/usr\/bin\/env node \$\{CSTACK_PLUGIN\}\/gates\/run-settings\.mjs --permissions coordinator --repo-dir \/%I .*--out \/%I\/\.cstack\/permissions\/coordinator\.json$/m);
-  assert.match(exec, /"\/loop 10m \/cstack:daemon"$/);
   assert.match(unit, /^Environment=CSTACK_COORDINATOR=1$/m);
   assert.match(unit, /^Environment=CSTACK_HEADLESS=1$/m, "the daemon's subagents must run in the foreground");
   assert.match(unit, /^Environment=PATH=/m);

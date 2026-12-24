@@ -18,6 +18,10 @@
 //                                                       than config retry_after_hours (unset: never). --apply
 //                                                       relabels each ready through settle.mjs, sets U1 ready
 //                                                       and moves the failure file aside.
+//   daemon-tick.mjs due     [--repo-dir <d>] [--json]   whether a tick has anything to do: inbox entries, merges to
+//                                                       judge and, unless .cstack/daemon.stop exists, orphans,
+//                                                       launches and retries. supervise.mjs daemon-run asks this
+//                                                       before it starts a model session. Exit 0 due, 3 idle.
 // Exit 0 ok, 1 when prepare finds a live worker or a retry relabel fails, 2 on usage errors.
 import { existsSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import path from "node:path";
@@ -33,7 +37,7 @@ const UNIT = "U1";
 // Failures a later attempt can fix. crash is a cstack defect, setup means billing or the repo setup is
 // wrong, and deploy is not a unit failure, so none of those is retried on a timer.
 const RETRYABLE = new Set(["invalid_output", "tests_failed", "no_change", "verification", "ci_failed", "ci_timeout", "base_conflict", "pr_violation", "git", "github", "usage_limit"]);
-const USAGE = "usage: daemon-tick.mjs scan|select|retry [--repo-dir d] [--apply] [--json] | prepare <N> [--repo-dir d] [--json]";
+const USAGE = "usage: daemon-tick.mjs scan|select|due|retry [--repo-dir d] [--apply] [--json] | prepare <N> [--repo-dir d] [--json]";
 
 function withStore(dir, fn) {
   const s = openStore(dir);
@@ -81,9 +85,9 @@ function scanCommand(gate, ctx) {
   return gate.finish({ stores: rows });
 }
 
-function select(gate, ctx) {
+function launches(ctx, scanned) {
   const want = ["number", "title", "createdAt"];
-  const rows = new Map(scan(ctx).map((r) => [r.issue, r]));
+  const rows = new Map(scanned.map((r) => [r.issue, r]));
   // A usage-limited run is back to ready in its store, but its issue still says in-progress.
   const requeued = ctx.forge.issues({ state: "open", label: `${ctx.prefix}:in-progress`, want }).filter((i) => rows.get(i.number)?.state === "ready");
   const ready = [...ctx.forge.issues({ state: "open", label: `${ctx.prefix}:ready`, want }), ...requeued];
@@ -101,6 +105,11 @@ function select(gate, ctx) {
     else if (launch.length < parallel - busy) launch.push({ number: issue.number, title: issue.title });
     else skipped.push({ number: issue.number, why: "no free slot" });
   }
+  return { parallel, busy, launch, skipped };
+}
+
+function select(gate, ctx) {
+  const { parallel, busy, launch, skipped } = launches(ctx, scan(ctx));
   for (const l of launch) gate.pass(`launch #${l.number}`, l.title);
   for (const s of skipped) gate.pass(`skip #${s.number}`, s.why);
   gate.pass("slots", `${Math.max(0, parallel - busy)}/${parallel} free before launch`);
@@ -126,30 +135,40 @@ function prepare(gate, ctx, issue) {
   return gate.finish({ store });
 }
 
-function retry(gate, ctx, apply) {
+// Every open errored issue with why it is left alone, or with why null when it is due a retry. null when retries are off.
+function retries(ctx) {
   const hours = ctx.config.retry_after_hours;
-  if (hours === undefined || hours === null) {
-    gate.pass("retry", "disabled: config retry_after_hours is unset");
-    return gate.finish({ eligible: [] });
-  }
+  if (hours === undefined || hours === null) return null;
   const cutoff = Date.now() - hours * 3600 * 1000;
   const errored = ctx.forge.issues({ state: "open", label: `${ctx.prefix}:error`, want: ["number"] });
-  const eligible = [];
+  const rows = [];
   for (const { number } of errored.sort((a, b) => a.number - b.number)) {
     const store = path.join(ctx.root, ".cstack", "runs", `issue-${number}`);
     const file = path.join(store, `failure-${UNIT}.txt`);
     if (!existsSync(file)) {
-      gate.pass(`#${number}`, "no failure-U1.txt here; not a daemon run, left alone");
+      rows.push({ number, why: "no failure-U1.txt here; not a daemon run, left alone" });
       continue;
     }
     const kind = readFileSync(file, "utf8").match(/^cstack stopped at .+? \(([a-z_]+)\):/m)?.[1] ?? "unknown";
     const ended = statSync(file).mtimeMs;
-    if (!RETRYABLE.has(kind)) {
-      gate.pass(`#${number}`, `${kind} is not retryable`);
-      continue;
-    }
-    if (ended > cutoff) {
-      gate.pass(`#${number}`, `${kind}, due at ${new Date(ended + hours * 3600 * 1000).toISOString()}`);
+    let why = null;
+    if (!RETRYABLE.has(kind)) why = `${kind} is not retryable`;
+    else if (ended > cutoff) why = `${kind}, due at ${new Date(ended + hours * 3600 * 1000).toISOString()}`;
+    rows.push({ number, kind, store, file, why });
+  }
+  return rows;
+}
+
+function retry(gate, ctx, apply) {
+  const rows = retries(ctx);
+  if (!rows) {
+    gate.pass("retry", "disabled: config retry_after_hours is unset");
+    return gate.finish({ eligible: [] });
+  }
+  const eligible = [];
+  for (const { number, kind, store, file, why } of rows) {
+    if (why) {
+      gate.pass(`#${number}`, why);
       continue;
     }
     eligible.push({ number, kind });
@@ -165,16 +184,35 @@ function retry(gate, ctx, apply) {
   return gate.finish({ eligible });
 }
 
+function due(gate, ctx) {
+  const rows = scan(ctx);
+  const paused = existsSync(path.join(ctx.root, ".cstack", "daemon.stop"));
+  const reasons = [];
+  for (const r of rows) {
+    if (r.inbox) reasons.push(`${r.slug}: inbox ${r.inbox}`);
+    if (r.judge) reasons.push(`${r.slug}: merge to judge`);
+    if (r.orphan && !paused) reasons.push(`${r.slug}: orphan`);
+  }
+  if (!paused) {
+    for (const l of launches(ctx, rows).launch) reasons.push(`#${l.number}: ready to launch`);
+    for (const r of retries(ctx) ?? []) if (!r.why) reasons.push(`#${r.number}: retry due`);
+  }
+  gate.pass("due", reasons.length ? reasons.join("; ") : `nothing to do${paused ? " (paused)" : ""}`);
+  gate.finish({ due: reasons.length > 0, reasons });
+  return reasons.length ? 0 : 3;
+}
+
 await main(async (argv) => {
   const args = parseArgs(argv, { flags: ["json", "apply"], options: ["repo-dir"] });
   const [command, issue] = args._;
-  const ok = ["scan", "select", "retry"].includes(command) ? args._.length === 1 : command === "prepare" && args._.length === 2 && /^[1-9]\d*$/.test(issue);
+  const ok = ["scan", "select", "due", "retry"].includes(command) ? args._.length === 1 : command === "prepare" && args._.length === 2 && /^[1-9]\d*$/.test(issue);
   if (!ok) throw new UsageError(USAGE);
   const { root, config } = loadConfig(args["repo-dir"] || process.cwd());
   const ctx = { root, config, prefix: config.label_prefix, forge: openForge(config, { cwd: root }) };
   const gate = new Gate(`daemon-tick ${command}`, { json: args.json });
   if (command === "scan") return scanCommand(gate, ctx);
   if (command === "select") return select(gate, ctx);
+  if (command === "due") return due(gate, ctx);
   if (command === "prepare") return prepare(gate, ctx, Number(issue));
   return retry(gate, ctx, args.apply);
 });
