@@ -48,7 +48,7 @@ node <root>/gates/isolate.mjs <repo> <branch> <worktree> --base origin/takeover-
 
 Name the branch `cstack/<N>-<slug>` when an issue `N` exists (`docs/unit-flow.md`), else `cstack/takeover-<n>`. The branch starts at the original head, so it keeps the original commits, authors and `Co-authored-by` trailers. Add your fixes as separate commits on top.
 
-Register the branch in a run store, so the ledger and the publish gate know it. Inside a unit, the unit's store and id already exist: run only `unit set <unit> --branch <branch>`. Outside a run, the store is `<repo>/.cstack/runs/takeover-<n>/` and the unit id is `takeover-<n>`:
+Register the branch in a run store, so the ledger and the publish gate know it. Inside a unit, the unit's store and id already exist: run only `unit set <unit> --branch <branch>`, and use the unit's own `<wt>` as `<worktree>`: `unit-step.mjs` works in no other directory and stops when the branch is checked out elsewhere. For an in-place continuation in the person's own worktree, run the gates of each stage directly, not `unit-step.mjs`. Outside a run, the store is `<repo>/.cstack/runs/takeover-<n>/` and the unit id is `takeover-<n>`:
 
 ```bash
 node <root>/gates/orch.mjs --store <store> init

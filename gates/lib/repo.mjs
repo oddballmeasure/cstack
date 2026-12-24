@@ -1,5 +1,5 @@
 // Repo-state helpers shared by check-commit, check-verdict and check-merge.
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { run, gitOut, matchesAny } from "./common.mjs";
 
@@ -54,4 +54,29 @@ export function runTests(wt, config, { useCache = true } = {}) {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(result));
   return { ...result, cached: false };
+}
+
+// Where a branch is checked out in any worktree of the repo, the main checkout included, or null. A registered
+// worktree whose directory is gone does not count.
+export function worktreeOf(root, branch) {
+  const entries = gitOut(root, ["worktree", "list", "--porcelain"]).split("\n\n").map((e) => e.split("\n"));
+  const hit = entries.find((l) => l.includes(`branch refs/heads/${branch}`));
+  const dir = hit && path.resolve(hit[0].slice("worktree ".length));
+  return dir && existsSync(dir) ? dir : null;
+}
+
+// Whether two paths are the same existing directory, through symlinks and Windows short names.
+export const sameDir = (a, b) => existsSync(a) && existsSync(b) && realpathSync.native(a) === realpathSync.native(b);
+
+// A path as git names it inside dir: relative, with forward slashes. An absolute one is compared by real path, because
+// git, os.homedir() and a model may each spell the same directory differently (a symlink, /private/var, RUNNER~1).
+// The file itself is not resolved, since it may be a tracked symlink. A path outside dir comes back unchanged.
+export function pathInside(dir, file) {
+  if (!path.isAbsolute(file)) return file.replaceAll("\\", "/");
+  try {
+    const rel = path.relative(realpathSync.native(dir), path.join(realpathSync.native(path.dirname(file)), path.basename(file)));
+    return rel.startsWith("..") || path.isAbsolute(rel) ? file : rel.split(path.sep).join("/");
+  } catch {
+    return file;
+  }
 }

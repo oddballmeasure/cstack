@@ -54,7 +54,7 @@ Read config with `jq` from `<repo>/.cstack/config.json`. Without a config, stop.
 | `<step> finish` | 11 and 12 |
 
 - `ok: true`: the step reached its end. Do what `next` says.
-- `ok: false`: a stage stopped it. `failure.findings` holds the gate's findings. When `failure.kind` is set, the unit failed with that kind (**On failure**). Otherwise follow `next`, which is a back edge or a decision, and count it against its limit.
+- `ok: false`: a stage stopped it. `failure.findings` holds the gate's findings. When `failure.kind` is set, the unit failed with that kind (**On failure**). Otherwise follow `next`, which is a back edge or a decision, and count it against its limit. A merged unit never fails: when a step after the merge breaks, run `<step> finish` again.
 - Exit 2 with no JSON: a usage or environment error. Fix the command once.
 - After a crash or a timeout, run the same command again. It repeats nothing that is done.
 
@@ -99,7 +99,7 @@ If the log already has rows from another run, write a `start` row first, as `cst
 
 1. Read the last rows of `<store>/decisions.tsv`.
 2. Run the stage 5 gate on HEAD once, as `next` says. A failed attempt can leave a commit with a trailer. If the gate fails, the newest ticket is not done.
-3. Skip each ticket in `resume.tickets`. Never redo a passed gate unless HEAD changed since it passed. Step 10b passed if `<store>/review-<unit>-rounds.tsv` has an `APPROVE` round at HEAD and `<store>/review-<unit>.tsv` has no `open` blocker or should.
+3. When `resume.intake` is false, `next` sends you to stage 3 or 4 first. When it is true, a stale profile no longer matters. Skip each ticket in `resume.tickets`. Never redo a passed gate unless HEAD changed since it passed. Step 10b passed if `<store>/review-<unit>-rounds.tsv` has an `APPROVE` round at HEAD and `<store>/review-<unit>.tsv` has no `open` blocker or should.
 4. Resume at the first stage whose gate has not passed for the current HEAD. Mark the earlier stages completed in the TodoWrite list.
 
 ## Procedure
@@ -112,9 +112,10 @@ If the log already has rows from another run, write a `start` row first, as `cst
 
 One call runs these stages in order and stops at the first that fails:
 
-- **0 Preflight** (`cstack:doctor`, `doctor.mjs`). Fail: failure `setup`. Report the findings.
+- **Resume check.** Nothing is claimed when the unit's PR has already merged (`next` is `finish`), when `<branch>` is checked out outside `<wt>`, or when origin holds commits of `<branch>` that the local branch lacks. The last two need a decision: a fresh branch could replace someone's commits.
+- **0 Preflight** (`cstack:doctor`, `doctor.mjs`), on every start. Fail: failure `setup`. Report the findings.
 - **1 Claim** (`cstack:settle`, `settle.mjs --state in-progress`). Standalone, it creates the store and the unit. Under orchestrate, the unit must exist and name issue `<N>`. Fail: failure `github`.
-- **2 Isolate** (`isolate.mjs`). A new branch starts at the fetched `origin/<base_branch>`, or at the local `<base_branch>` with no `origin` remote. `--base <ref>` starts it elsewhere, for `cstack:takeover`. Fail: failure `git`.
+- **2 Isolate** (`isolate.mjs --resume`). It creates `<wt>`, or checks again that the existing one holds no hidden file. A new branch starts at the fetched `origin/<base_branch>`, or at the local `<base_branch>` with no `origin` remote. `--base <ref>` starts it elsewhere, for `cstack:takeover`. Fail: failure `git`.
 - **3 Profile** (`profile-diff.mjs`), the check only.
 
 Read `standing` and obey every line. Put each line in every worker and verifier brief under FORBIDDEN or CONTEXT.

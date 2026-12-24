@@ -1,61 +1,9 @@
-// unit-step.mjs drives the real gates. Most tests use the local forge, so a whole unit runs against real git;
-// the merge-gate routes use the fake gh, which can show any merge state.
+// unit-step.mjs drives the real gates on the local forge, so a whole unit runs against real git.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { approve, commit, existsSync, FAKE_BIN, gate, git, makeRepo, path, write } from "./helpers.mjs";
-
-const CI = [process.execPath, "-e", "0"];
-const TITLE = "Add subtract(a, b)";
-const BRANCH = "cstack/1-add-subtract-a--b-";
-
-// A repo on the local forge with issue #1 filed, and a HOME of its own for the worktrees.
-function setup({ cfg = {}, base = makeRepo({ forge: "local", ci_command: CI, required_checks: ["ci"], autonomy: "send", ...cfg }), slug = "issue-1" } = {}) {
-  const home = mkdtempSync(path.join(tmpdir(), "cstack-home-"));
-  // doctor compares this session's PATH with the one a worker gets.
-  const env = { HOME: home, USERPROFILE: home, CSTACK_WORKER_PATH: `${FAKE_BIN}${path.delimiter}${process.env.PATH}`, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
-  const file = (name, text) => {
-    const f = path.join(base.base, name);
-    writeFileSync(f, text);
-    return f;
-  };
-  const forge = (...a) => gate("forge.mjs", [...a, "--repo-dir", base.root, "--json"], { env });
-  if (base.config.forge === "local") assert.equal(forge("issue", "create", "--title", TITLE, "--body-file", file("issue.md", "R1\n"), "--label", "cstack:ready").code, 0);
-  const store = path.join(base.root, ".cstack/runs", slug);
-  const orch = (...a) => gate("orch.mjs", ["--store", store, "--json", ...a]);
-  const step = (cmd, args = [], more = {}) => gate("unit-step.mjs", [cmd, "--repo-dir", base.root, "--issue", "1", ...args], { env: { ...env, ...more } });
-  const rows = () => readFileSync(path.join(store, "decisions.tsv"), "utf8").trim().split("\n").slice(1).map((l) => l.split("\t").slice(1));
-  const issue = () => forge("issue", "view", "1").json;
-  return { ...base, env, file, forge, store, orch, step, rows, issue };
-}
-const results = (res) => Object.fromEntries(res.json.stages.map((x) => [x.stage.split(" ")[0], x.result]));
-const describe = (p) => ({ path: p, summary: `owns ${p}`, capabilities: ["x"], status: "active", sha256: "made up" });
-const profileOf = (s) => JSON.parse(readFileSync(path.join(s.root, ".cstack/profile.json"), "utf8"));
-
-function started(opts) {
-  const s = setup(opts);
-  const res = s.step("start");
-  assert.equal(res.code, 0, res.out + res.err);
-  return { ...s, res, wt: res.json.names.worktree };
-}
-// A unit with one approved commit, ready for ship.
-function verified(opts) {
-  const s = started(opts);
-  const head = commit(s.wt, { "src/sub.js": "1\n" }, "Add subtract\n\nCstack-Unit: U1\nCstack-Ticket: T1");
-  approve(s.store, "U1", head);
-  return { ...s, head };
-}
-// A shipped unit with an open PR and a review round, ready for finish.
-function shipped(opts, body = "Closes #1\n\nProof: tests green at that tree\n") {
-  const s = verified(opts);
-  const res = s.step("ship");
-  assert.equal(res.code, 0, res.out + res.err);
-  const pr = s.forge("change", "create", "--head", BRANCH, "--base", "main", "--title", "Subtract", "--body-file", s.file("pr.md", body)).json.id;
-  assert.equal(s.orch("unit", "set", "U1", "--pr", String(pr), "--state", "pr-open").code, 0);
-  write(s.store, "review-U1-rounds.tsv", `round\thead\tmodel\tverdict\tusage\n1\t${s.head}\tsonnet\tAPPROVE\tx\n`);
-  return { ...s, pr };
-}
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { approve, commit, existsSync, gate, git, makeRepo, path, write } from "./helpers.mjs";
+import { BRANCH, CI, describe, profileOf, results, setup, started, shipped, TITLE, TRAILERS, verified } from "./unit-step-helpers.mjs";
 
 test("a whole unit: start, profile, ship, finish, each repeated without doing anything twice", () => {
   const s = started();
@@ -69,12 +17,14 @@ test("a whole unit: start, profile, ship, finish, each repeated without doing an
   assert.equal(s.orch("unit", "get", "U1").json.state, "in-progress");
 
   const again = s.step("start");
-  assert.deepEqual(results(again), { 0: "skip", 1: "pass", 2: "skip", 3: "skip" });
+  assert.deepEqual(results(again), { 0: "pass", 1: "pass", 2: "pass", 3: "skip" });
   assert.equal(s.rows().length, 3, "no row is written twice");
 
-  // One explorer answered with absolute worktree paths.
+  // One explorer answered with absolute worktree paths, in two spellings.
+  const real = realpathSync.native(s.wt);
+  assert.notEqual(real, path.resolve(s.wt));
   const paths = first.profile.batches.flat();
-  const a = s.file("a.json", JSON.stringify(paths.slice(0, 2).map((p) => describe(`${s.wt}/${p}`))));
+  const a = s.file("a.json", JSON.stringify([describe(`${s.wt}/${paths[0]}`), describe(path.join(real, paths[1]))]));
   const b = s.file("b.json", JSON.stringify(paths.slice(2).map(describe)));
   const prof = s.step("profile", [a, b, "--json"]);
   assert.equal(prof.code, 0, prof.out + prof.err);
@@ -84,9 +34,13 @@ test("a whole unit: start, profile, ship, finish, each repeated without doing an
   assert.equal(s.step("profile", [a, b]).json.merged, 0, "entries that are already current are left alone");
   assert.equal(s.step("start").json.next.stage, "4 Intake");
 
-  const head = commit(s.wt, { "src/sub.js": "1\n" }, "Add subtract\n\nCstack-Unit: U1\nCstack-Ticket: T1");
+  const head = commit(s.wt, { "src/sub.js": "1\n" }, `Add subtract${TRAILERS}`);
   let res = s.step("start");
-  assert.deepEqual(res.json.resume, { head, tickets: ["T1"], verified: false, published: false, pr: null });
+  assert.deepEqual(res.json.resume, { head, tickets: ["T1"], intake: false, verified: false, published: false, pr: null, pr_state: null });
+  assert.equal(res.json.next.stage, "4 Intake");
+  assert.match(res.json.next.action, /already holds resume\.tickets/);
+  write(s.store, "intake-U1.json", '{"issue": 1}');
+  res = s.step("start");
   assert.match(res.json.next.action, /first intake ticket/);
 
   // ship refuses until the ledger approves this exact head.
@@ -156,7 +110,7 @@ test("usage errors exit 2", () => {
   s.orch("unit", "add", "U1", "--track", "issue");
   assert.match(s.step("start").err, /names issue \(none\), not 1/);
   s.orch("unit", "set", "U1", "--issue", "1");
-  assert.match(s.step("ship").err, /has no worktree on disk/);
+  assert.match(s.step("ship").err, /has no worktree of its own on disk; run/);
   assert.match(s.step("finish").err, /no PR recorded/);
 });
 
@@ -206,25 +160,6 @@ test("a store that cannot be used or written stops the step", () => {
   assert.equal(v.step("ship").code, 0, "the next run finds the push done and records it");
 });
 
-test("start isolates again when a crash left the worktree without its sparse checkout", () => {
-  const s = started();
-  git(s.wt, "sparse-checkout", "disable");
-  assert.ok(existsSync(path.join(s.wt, "tests/acceptance")));
-  write(s.wt, "src/app.js", "work in progress\n");
-  let res = s.step("start");
-  assert.deepEqual([res.json.failure.stage, res.json.failure.kind], ["2 Isolate", "git"]);
-  assert.equal(readFileSync(path.join(s.wt, "src/app.js"), "utf8"), "work in progress\n", "changes are kept");
-  git(s.wt, "checkout", "--", "src/app.js");
-  res = s.step("start");
-  assert.equal(res.code, 0, res.out + res.err);
-  assert.ok(!existsSync(path.join(s.wt, "tests/acceptance")));
-
-  // The worktree directory is gone, but git still lists it: isolate.mjs refuses, and that is failure git.
-  rmSync(s.wt, { recursive: true, force: true });
-  res = s.step("start");
-  assert.deepEqual([res.json.failure.gate, res.json.failure.kind], ["isolate.mjs", "git"]);
-});
-
 test("start without hidden paths or an origin, from another base ref", () => {
   const base = makeRepo({ forge: "local", ci_command: CI, paths_hidden: [] });
   git(base.root, "remote", "remove", "origin");
@@ -236,7 +171,7 @@ test("start without hidden paths or an origin, from another base ref", () => {
   assert.equal(res.code, 0, res.out + res.err);
   assert.equal(res.json.names.base, "main");
   assert.equal(git(res.json.names.worktree, "rev-parse", "HEAD"), head);
-  assert.equal(results(s.step("start"))[2], "skip");
+  assert.equal(results(s.step("start"))[2], "pass");
 });
 
 test("profile keeps the good entries, names the bad ones, and returns what is left", () => {
@@ -343,129 +278,26 @@ test("finish under autonomy stop judges only, and posts the verdict once per hea
   assert.deepEqual(labels, ["cstack:in-progress"]);
 });
 
-test("run.json lowers autonomy for finish, and finish after a crash between the merge and the record finds the merge", () => {
+test("finish obeys run.json, and stops when the settings cannot be read", () => {
   const s = shipped();
+  write(s.store, ".cstack/config.json", "{");
+  const res = s.step("finish");
+  assert.deepEqual([res.json.failure.gate, res.json.failure.kind], ["run-settings.mjs", "setup"]);
+  assert.match(res.json.failure.error, /does not parse/);
+  assert.equal(s.issue().comments.length, 0);
+  rmSync(path.join(s.store, ".cstack"), { recursive: true });
   write(s.store, "run.json", JSON.stringify({ autonomy: "stop" }));
   assert.equal(s.step("finish").json.verdict, "Ready to merge");
   assert.equal(s.forge("change", "view", String(s.pr)).json.state, "open");
-  rmSync(path.join(s.store, "run.json"));
-  const m = gate("check-merge.mjs", [String(s.pr), "--unit", "U1", "--repo-dir", s.wt, "--store", s.store, "--merge", "--json"], { env: s.env });
-  assert.ok(m.json.merge_sha, m.out + m.err);
-  const res = s.step("finish");
-  assert.equal(res.code, 0, res.out + res.err);
-  assert.equal(res.json.merge_sha, m.json.merge_sha);
-  assert.equal(s.orch("unit", "get", "U1").json.sha, m.json.merge_sha);
-  assert.match(s.issue().comments.at(-1).body, /^cstack resolved this in/);
 });
 
-// ---- the fake gh ----
-
-const OK = { state: "OPEN", isDraft: false, mergeStateStatus: "CLEAN", reviewDecision: "", mergeCommit: null, title: "t", url: "u", author: { login: "a" }, body: "Closes #1\n\nProof: p\n", commits: [], autoMergeRequest: null, headRepository: null, headRepositoryOwner: null };
-const ISSUE = { number: 1, title: TITLE, body: "b", state: "OPEN", labels: [{ name: "cstack:in-progress" }], comments: [], author: { login: "a" }, createdAt: "x", url: "u" };
-
-// A published unit on GitHub, built with the gates that need no forge.
-function onGitHub(cfg = {}) {
-  const base = makeRepo({ required_checks: ["ci"], ...cfg });
-  const s = setup({ base });
-  const wt = path.join(base.base, "wt");
-  s.orch("init");
-  s.orch("unit", "add", "U1", "--track", "issue", "--issue", "1");
-  s.orch("unit", "set", "U1", "--branch", BRANCH, "--pr", "5", "--state", "pr-open");
-  assert.equal(gate("isolate.mjs", [s.root, BRANCH, wt]).code, 0);
-  const head = commit(wt, { "src/sub.js": "1\n" }, "Add subtract");
-  git(wt, "push", "-q", "origin", BRANCH);
-  approve(s.store, "U1", head);
-  write(s.store, "review-U1-rounds.tsv", `round\thead\tmodel\tverdict\tusage\n1\t${head}\tsonnet\tAPPROVE\tx\n`);
-  const baseSha = git(s.root, "rev-parse", "HEAD");
-  // Each call plays one scenario. rules come first; views are the successive answers to `gh pr view`.
-  const gh = (cmd, { rules = [], views = [{}], ci = "success" } = {}) => {
-    const scenario = path.join(base.base, `gh-${Math.random().toString(36).slice(2)}.json`);
-    const view = (v) => ({ json: { ...OK, number: 5, headRefName: BRANCH, headRefOid: head, baseRefName: "main", baseRefOid: baseSha, files: [{ path: "src/sub.js" }], ...v } });
-    const all = [
-      ...rules,
-      { match: "^pr view 5", responses: views.map((v) => (v.code ? v : view(v))) },
-      { match: "^api repos/o/r/commits/", responses: [{ json: [{ name: "ci", status: "completed", conclusion: ci, started_at: "2026-10-27T10:00:00Z" }] }] },
-      { match: "^issue view 1", responses: [{ json: ISSUE }] },
-      { match: "^issue (edit|comment) 1", responses: [{}] },
-    ];
-    writeFileSync(scenario, JSON.stringify({ rules: all }));
-    const res = s.step(cmd, [], { FAKE_GH_SCENARIO: scenario, FAKE_GH_LOG: `${scenario}.log` });
-    return { ...res, log: existsSync(`${scenario}.log`) ? readFileSync(`${scenario}.log`, "utf8") : "" };
-  };
-  return { ...s, wt, head, baseSha, gh };
-}
-const route = (res) => [res.json.failure.kind, res.json.next.stage];
-
-test("finish routes each merge gate finding, and never merges past one", () => {
-  const s = onGitHub({ autonomy: "send" });
-  const cases = [
-    [{ views: [{ state: "CLOSED" }] }, ["pr_violation", "settle"]],
-    [{ views: [{ headRefOid: s.baseSha }] }, [null, "6 Verify"]],
-    [{ views: [{ mergeStateStatus: "BEHIND" }] }, [null, "7 Sync"]],
-    [{ ci: "failure" }, [null, "10 Babysit"]],
-    [{ views: [{ reviewDecision: "CHANGES_REQUESTED" }] }, [null, "10 Babysit"]],
-    [{ views: [{ mergeStateStatus: "UNKNOWN" }] }, [null, "11 Merge gate"]],
-    [{ views: [{ mergeStateStatus: "BLOCKED" }] }, ["pr_violation", "settle"]],
-    [{ views: [{}, { state: "CLOSED" }, { state: "MERGED" }] }, [null, "11 Merge gate"]],
-  ];
-  for (const [scenario, want] of cases) {
-    const res = s.gh("finish", scenario);
-    assert.equal(res.code, 1, res.out + res.err);
-    assert.deepEqual(route(res), want, JSON.stringify(scenario));
-    assert.ok(res.json.failure.findings.length);
-    assert.doesNotMatch(res.log, /pr merge|issue (edit|comment)/);
-  }
-  const waiting = s.gh("finish", { views: [{ mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" }] });
-  assert.deepEqual(route(waiting), [null, "12 Settle"]);
-  assert.match(waiting.json.next.action, /needs a decision/);
-
-  // Failures of the forge itself.
-  const down = { code: 1, stderr: "HTTP 502" };
-  assert.deepEqual(route(s.gh("finish", { views: [down] })), ["github", "settle"]);
-  const mid = s.gh("finish", { views: [{}, down] });
-  assert.deepEqual([mid.json.failure.gate, mid.json.failure.kind], ["check-merge.mjs", "github"]);
-});
-
-test("finish leaves a merge only a person may do, or an approval, to the coordinator", () => {
-  const none = onGitHub({ autonomy: "send", required_checks: [] });
-  const res = none.gh("finish");
-  assert.deepEqual([res.json.failure.findings[0].check, ...route(res)], ["no checks", null, "12 Settle"]);
-
-  const s = onGitHub();
-  const waiting = s.gh("finish", { views: [{ mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" }] });
-  assert.match(waiting.json.next.action, /Settle as merge-ready/);
-  const auto = s.gh("finish", { views: [{ autoMergeRequest: { enabledAt: "x" } }] });
-  assert.equal(auto.code, 1);
-  assert.deepEqual([auto.json.failure, auto.json.verdict, auto.json.next.stage], [null, "Ready to merge", "12 Settle"]);
-  assert.doesNotMatch(auto.log, /issue comment/);
-
-  // The verdict stands when only the closing look at the issue fails.
-  const blind = s.gh("finish", { rules: [{ match: "^issue view 1", responses: [{ json: ISSUE }, { code: 1, stderr: "HTTP 502" }] }] });
-  assert.deepEqual([blind.code, blind.json.verdict, blind.json.issue], [0, "Ready to merge", null]);
-});
-
-test("finish on a PR that is already merged", () => {
-  const s = onGitHub({ autonomy: "send" });
-  const merged = { state: "MERGED", mergeCommit: { oid: "a".repeat(40) } };
-  assert.deepEqual(route(s.gh("finish", { views: [{ state: "MERGED" }] })), [null, "11 Merge gate"]);
-  const other = s.gh("finish", { views: [{ ...merged, headRefOid: s.baseSha }] });
-  assert.deepEqual(route(other), [null, "12 Settle"]);
-  assert.match(other.json.next.action, /never verified/);
-
-  // The merge is recorded even when settling the issue fails, and the next run settles it.
-  const broken = s.gh("finish", { views: [merged], rules: [{ match: "^issue comment 1", responses: [{ code: 1, stderr: "HTTP 500" }] }] });
-  assert.deepEqual([broken.json.failure.stage, broken.json.failure.kind, broken.json.next.stage], ["12 Settle", "github", "12 Settle"]);
-  assert.equal(s.orch("unit", "get", "U1").json.state, "merged");
-  assert.equal(s.gh("finish", { views: [merged] }).code, 0);
-});
-
-test("start and ship report forge failures as kind github", () => {
-  const s = onGitHub();
-  let res = s.gh("start", { rules: [{ match: "^issue view 1", responses: [{ code: 1, stderr: "not found" }] }] });
-  assert.deepEqual([res.json.failure.gate, res.json.failure.kind], ["forge.mjs issue view", "github"]);
-  res = s.gh("start", { rules: [{ match: "^issue view 1", responses: [{ json: { ...ISSUE, labels: [] } }] }, { match: "^issue edit 1", responses: [{ code: 1, stderr: "HTTP 403" }] }] });
-  assert.deepEqual([res.json.failure.gate, res.json.failure.kind], ["settle.mjs", "github"]);
-  res = s.gh("ship");
-  assert.deepEqual([res.json.failure.stage, res.json.failure.kind], ["9 PR", "github"]);
-  assert.equal(s.orch("unit", "get", "U1").json.sha, s.head, "the publish is recorded");
+test("ship goes back to verify when the ledger changes before publish", () => {
+  const s = verified();
+  // The fetch in sync-base runs this instead of git-upload-pack: a rejected verdict lands between the two checks.
+  const row = ["U1", "", s.head, "rejected", "late", "", "2026-12-24T00:00:00.000Z"].join("\t");
+  const hook = s.file("upload.sh", `printf '%s\\n' '${row}' >> '${path.join(s.store, "ledger.tsv").replaceAll("\\", "/")}'\nexec git upload-pack "$@"\n`);
+  git(s.wt, "config", "remote.origin.uploadpack", `sh '${hook.replaceAll("\\", "/")}'`);
+  const res = s.step("ship");
+  assert.equal(res.code, 1, res.out + res.err);
+  assert.deepEqual([res.json.failure.gate, res.json.failure.kind, res.json.next.stage], ["publish.mjs", null, "6 Verify"]);
 });

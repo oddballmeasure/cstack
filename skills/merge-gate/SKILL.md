@@ -39,7 +39,7 @@ node <root>/gates/unit-step.mjs finish --repo-dir <repo> --issue <N> [--run <slu
 
 It reads the effective autonomy, runs the gate below with the right flags, records the merge, settles the issue and logs both stages. When the gate does not pass, its `next` names the row of the table below that applies.
 
-Outside a unit (a suite PR, or a takeover with no issue), run the gate yourself. Under effective autonomy `send`:
+Outside a unit (a suite PR, a takeover with no issue, or one that continues in the person's own worktree), run the gate yourself. Under effective autonomy `send`:
 
 ```bash
 node <root>/gates/check-merge.mjs <pr> --unit <unit> --repo-dir <worktree> --store <store> --merge --json

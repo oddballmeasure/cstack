@@ -11,7 +11,7 @@ A **unit** is one piece of work that ends as one PR. `cstack:unit` drives it. Th
 | Run store | `<repo root>/.cstack/runs/<slug>/` (gitignored). Use `node <root>/gates/orch.mjs --store <repo root>/.cstack/runs/<slug> ...`. Always pass `--store` with an absolute path. |
 | Unit id | Standalone: `U1`. Under orchestrate: the id in `units.tsv`. |
 | Branch | `cstack/<N>-<slug>`, where `<slug>` is the issue title lowercased, non-alphanumerics to `-`, at most 40 chars. |
-| Worktree | `~/.local/state/cstack/worktrees/<owner>-<repo>/<branch with / replaced by ->`. Create it only with `gates/isolate.mjs`. A new branch starts at the fetched `origin/<base_branch>`, or at the local base branch when there is no `origin` remote. |
+| Worktree | `~/.local/state/cstack/worktrees/<owner>-<repo>/<branch with / replaced by ->`. Create it only with `gates/isolate.mjs`; `--resume` checks an existing one again. A checkout of the branch anywhere else is not the unit's, and `unit-step.mjs` never adopts or removes it. A new branch starts at the fetched `origin/<base_branch>`, or at the local base branch when there is no `origin` remote. |
 | Intake | `<store>/intake-<unit>.json` (one per unit, so a program store can hold many). Format: header of `gates/check-intake.mjs`, example in `templates/intake.json`. |
 | Verdict | `<store>/verdict-<unit>-<sha12>.json`. Format: header of `gates/check-verdict.mjs`. |
 | Review ledger | `<store>/review-<unit>-rounds.tsv` and `<store>/review-<unit>.tsv`, kept by `cstack:review-loop`. |
@@ -62,7 +62,7 @@ Isolate runs before profile and intake, so explorers and planners read code only
 
 | Command | Stages | Stops when |
 |---|---|---|
-| `start` | resume check, 0, 1, 2, the check of 3 | a gate fails, or the profile check is done |
+| `start` | resume check, 0, 1, 2, the check of 3 | the PR already merged, the branch is someone else's, a gate fails, or the profile check is done |
 | `profile` | the merge, the hashes and the gate of 3 | the profile is not complete |
 | `ship` | 7, 8, the search for an open PR | the ledger does not approve HEAD, the sync made a new HEAD or conflicts, or publish fails |
 | `finish` | 11, 12 (outcomes merged and merge-ready) | the merge gate does not pass, or auto-merge is on under `stop` |
