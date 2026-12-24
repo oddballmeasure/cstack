@@ -317,4 +317,7 @@ test("daemon-run starts claude only when a tick has something to do", () => {
 
   assert.equal(run(ready, { FAKE_CLAUDE_CODE: "5" }).code, 1, "a failed session exits 1");
   assert.equal(run(ready, {}, path.join(s.dir, "nowhere")).code, 2, "the due check fails without a configured repo");
+  const calls = s.calls("FAKE_CLAUDE_LOG").length;
+  assert.equal(run(ready, {}, makeRepo({ permissions_allow: { nobody: [] } }).root).code, 2, "no session starts when the allowlist cannot be written");
+  assert.equal(s.calls("FAKE_CLAUDE_LOG").length, calls);
 });
