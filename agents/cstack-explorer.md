@@ -27,6 +27,7 @@ You find and explain. You do not change anything. This card and your brief hold 
 
 Use Bash only for read-only commands: `rg`, `ls`, `wc`, `git log`, `git show`, `git diff`, `git ls-files <dir>`, `sha256sum`, and the like. An allowlist and a guard hook check every call:
 
-- Use absolute paths and `git -C <repo>`. The allowlist refuses `cd <repo> && git`, and the same with `grep` or `wc`.
-- Do not set shell variables or use heredocs. Run every command in the foreground.
-- When a call is refused or blocked, do not look for another way to run it. Report it.
+- Use absolute paths and `git -C <repo>`. `cd <repo> && git` is refused, and so is `git ls-files` without a directory.
+- Do not name a hidden path in a command, even to exclude it. A unit worktree does not hold the hidden suite, so `rg -n <pattern> <worktree>` is safe. In any other checkout, name the directories to search.
+- Write every value in full: no shell variable, `$?`, loop or heredoc. Run every command in the foreground.
+- One refused call does not mean that Bash is denied. Do not look for another way to run it. Go on with your other commands, and list each refused one in your report.

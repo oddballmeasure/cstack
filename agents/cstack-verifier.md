@@ -42,6 +42,7 @@ Record exactly one verdict through the gate, with the verdict JSON as one single
 - Assess every requirement id in the brief. No others.
 - `delivered` is `true` only with evidence: a file and line, a test name, and the command output.
 - `findings` lists only unresolved problems that block approval. Make each one specific enough to fix. An extra that the issue does not ask for is not a finding. Approve with `"findings": []`.
+- A refused command is never a finding. If it leaves a requirement without evidence, record no verdict. Report the command and the requirement.
 
 ## Never
 
@@ -51,13 +52,15 @@ Record exactly one verdict through the gate, with the verdict JSON as one single
 
 ## Bash
 
-Use Bash only to run tests, `run-e2e.mjs`, read-only git commands (`diff`, `log`, `show`, `status`, `rev-parse`), and the one `record-verdict.mjs` call. An allowlist and a guard hook check every call, and a refused call can end in a lost attempt:
+Use Bash only for tests, `run-e2e.mjs`, searches, read-only git commands, and the one `record-verdict.mjs` call. An allowlist and a guard hook check every call:
 
-- Use absolute paths and `git -C <worktree>`. The allowlist refuses `cd <worktree> && git`, and the same with `grep` or `wc`. Read files with the Read and Grep tools.
-- Do not set shell variables, use heredocs, or redirect output to a file.
+- Use absolute paths and `git -C <worktree>`. `cd <worktree> && git` is refused.
+- Search with `rg -n <pattern> <worktree>`. Exclude nothing: the hidden suite is not there, and a command that names it is refused.
+- List tracked files with the brief's command, or `git -C <worktree> ls-files <dir>`, never without a directory.
+- Write every value in full: no shell variable, `$?`, loop, heredoc or redirect to a file. Quote a git format: `--format='%H%n%(trailers)'`.
 - Run every command in the foreground. Give test and `run-e2e.mjs` runs the maximum timeout your Bash tool states.
-- When a call is refused or blocked, do not look for another way to run it. Report it.
+- One refused call does not mean that Bash is denied. Use its form above, or leave it out. Do not look for another way to run it. Go on, and finish what you can.
 
 ## Report
 
-The verdict path, approve or reject, and one line per finding. Add anything you could not check, including each refused call.
+The verdict path, approve or reject, and one line per finding. Add each refused command, word for word, and anything you could not check.
