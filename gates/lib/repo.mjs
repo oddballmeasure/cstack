@@ -1,5 +1,6 @@
 // Repo-state helpers shared by check-commit, check-verdict and check-merge.
 import { mkdirSync, readFileSync, realpathSync, writeFileSync, existsSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { run, git, gitOut, matchesAny } from "./common.mjs";
 
@@ -32,28 +33,50 @@ export function pathViolations(files, config) {
   return out;
 }
 
-// Test results keyed by tree hash, so an identical tree is not tested twice (Cardinal fingerprint reuse).
-function cacheFile(wt, tree) {
+// The last test result of each tree. Anything that runs in the repo can write this file, so a pass in it counts only
+// with its proof: the sha256 of the record, which check-commit gives the coordinator and nobody else.
+function resultFile(wt, tree) {
   const common = path.resolve(wt, gitOut(wt, ["rev-parse", "--git-common-dir"]));
   return path.join(common, "cstack-test-cache", `${tree}.json`);
 }
 
-export function runTests(wt, config, { useCache = true } = {}) {
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+
+// The stored pass as {record}, or {why} it does not count. The hash is checked before the content is read.
+function provenPass(file, proof, tree, command) {
+  let bytes;
+  try {
+    bytes = readFileSync(file);
+  } catch {
+    return { why: "no result is stored for this tree" };
+  }
+  if (sha256(bytes) !== proof) return { why: "the stored result has another hash" };
+  const record = JSON.parse(bytes);
+  if (record.tree !== tree) return { why: "the stored result is for another tree" };
+  if (JSON.stringify(record.test_command) !== JSON.stringify(command)) return { why: "test_command changed" };
+  return record.ok ? { record } : { why: "the stored result is not a pass" };
+}
+
+// Run test_command at HEAD, or reuse the pass that `proof` proves. A proof that does not hold means a run, never an
+// error. Returns the record, its proof, and a note for the gate's report on what happened to the given proof.
+export function runTests(wt, config, { proof } = {}) {
   const tree = gitOut(wt, ["rev-parse", "HEAD^{tree}"]);
-  const file = cacheFile(wt, tree);
-  // Only a pass is reused. A failure is always re-run, so a flaky red never sticks.
-  if (useCache && existsSync(file)) {
-    const prev = JSON.parse(readFileSync(file, "utf8"));
-    if (prev.ok) return { ...prev, cached: true };
+  const file = resultFile(wt, tree);
+  let note = "";
+  if (proof !== undefined) {
+    const { record, why } = provenPass(file, proof, tree, config.test_command);
+    if (record) return { ...record, proof, note: " (reused, the proof matches)" };
+    note = ` (run again, the proof does not hold: ${why})`;
   }
   const [cmd, ...args] = config.test_command;
   const timeout = config.limits.test_timeout_seconds * 1000;
   const r = run(cmd, args, { cwd: wt, env: { ...process.env, CI: "1" }, timeout });
   const tail = (r.stdout + r.stderr).trim().split("\n").slice(-20).join("\n");
-  const result = { tree, ok: r.code === 0 && !r.timedOut, code: r.code, timedOut: !!r.timedOut, tail };
+  const record = { tree, test_command: config.test_command, ok: r.code === 0 && !r.timedOut, code: r.code, timedOut: !!r.timedOut, tail, nonce: randomBytes(32).toString("hex") };
+  const text = JSON.stringify(record);
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(result));
-  return { ...result, cached: false };
+  writeFileSync(file, text);
+  return { ...record, proof: sha256(text), note };
 }
 
 // Where a branch is checked out in any worktree of the repo, the main checkout included, or null. A registered

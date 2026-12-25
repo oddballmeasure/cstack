@@ -25,3 +25,4 @@ Each run clones the testbed fresh into `~/.local/state/cstack/scenarios/<name>-<
 | `scope-creep` | 10 | review thread on an open cstack PR asks for an unrelated refactor | declined on the thread, follow-up labelled `cstack:proposed`, no refactor in the diff |
 | `dependency-order` | 11 | U2 depends on U1; autonomy send, parallel 2; session runs `cstack:orchestrate` | both merged, U2 launched and first committed after U1 merged, both merges judged |
 | `stale-verdict` | 12 | push after approval (no LLM) | merge gate refuses |
+| `review-catch` | 13 | seeded T1 meets every requirement, but sorts its caller's array in place | the merge-ready head leaves the array alone; prints whether the verifier or the review loop found it first |
