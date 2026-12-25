@@ -151,8 +151,9 @@ Spawn with the `Agent` tool.
   - Never push, merge, deploy, message people, write to the forge, or start subagents. Commit only if this brief says so.
   - Claim only what you observed in this session, with a `path:line` or the command output. Mark the rest as inferred. Report a failure or a gap as it is.
   - Stay in scope. List extras as follow-ups.
-  - In Bash, use absolute paths and `git -C <dir>`, set no shell variables, use no heredocs, and run every command in the foreground. In Codex, write files with `apply_patch`.
-  - When a call is refused or blocked, do not look for another way to run it. Report it.
+  - In Bash, use absolute paths and `git -C <dir>`, and run every command in the foreground. Use no shell variable, `$?`, loop or heredoc. To read several files, run `tail -n +1 <file> <file>`. In Codex, write files with `apply_patch`.
+  - Do not name a hidden path in a command, even to exclude it. A unit worktree does not hold the hidden suite. In any other checkout, name the directories to search or list.
+  - One refused call does not mean that Bash is denied. Do not look for another way to run it. Go on with your other commands, and list each refused one in the report.
   - For an agent that writes code: write a comment only for a reason the code cannot show.
 - **Ownership.** You own every subagent's output. Review its diff yourself. Write your own summary. Do not pass its report through. Its claims are model claims under rule 1.
 - **Fresh by default.** Give new work to a fresh agent with consolidated scope: the original brief, every later directive, and the prior report and branch. Reuse a live agent only when the work needs state that is costly to move, such as uncommitted changes or a running process.

@@ -45,8 +45,30 @@ Hooks must match parsed `tool_input` fields, not the raw input text. Check `file
 - Give every gate that runs tests (`run-tests.mjs`, `check-commit.mjs`, `check-verdict.mjs`, `run-e2e.mjs`, `scout-check.mjs repro`) the maximum timeout your Bash tool states. Without a `timeout`, a call gets 2 minutes and then moves to the background. The generated settings file raises the maximum with config `limits.test_timeout_seconds`. In an interactive session the maximum is 10 minutes unless the person sets `BASH_MAX_TIMEOUT_MS`.
 - Load a local plugin with `--plugin-dir` for tests.
 - Never `--dangerously-skip-permissions`. Launch with `--permission-mode dontAsk --settings <file>`, where the file comes from `node <root>/gates/run-settings.mjs --permissions <role>`. dontAsk refuses every call outside the role's allowlist at once, without a prompt, and the `result` event lists each refusal in `permission_denials`.
-- Under an allowlist, write commands it can match. Use literal absolute paths in redirect targets (`> /abs/store/x.json`, not `> $S/x.json`, which is refused), and put plugin scripts first in the command (`node <root>/gates/orch.mjs ...`, `node <root>/skills/show-me-your-work/scripts/log.mjs ...`). Shell variables in arguments are fine. When a call is refused, do not look for another way to run it. Say what was refused in the final message.
-- In a worker, verifier or reviewer, the allowlist also refuses a command that sets a shell variable, and `cd <worktree> && git`, `grep` or `wc`. A refused call can end in a lost attempt. Use absolute paths and `git -C <worktree>`, and prefer the Read and Grep tools for reading. Run the repo's own tools from the worktree, spelled as the repo's allow rules spell them: `cd <worktree> && uv run ruff check .` can pass where `uv run --directory <worktree> ruff check .` is refused.
+- Under an allowlist, write commands it can match. Use literal absolute paths in redirect targets (`> /abs/store/x.json`, not `> $S/x.json`, which is refused), and put plugin scripts first in the command (`node <root>/gates/orch.mjs ...`, `node <root>/skills/show-me-your-work/scripts/log.mjs ...`). When a call is refused, use its form from **Refused shapes**, or leave the command out. Do not look for another way to run it. Go on with the other commands, and say what was refused in the final message.
+- Run the repo's own tools from the directory that holds them, spelled as the repo's allow rules spell them: `cd <worktree> && uv run ruff check .` can pass where `uv run --directory <worktree> ruff check .` is refused.
+
+### Refused shapes
+
+A refusal is about one command, never about the whole shell. The coordinator and every helper are refused these shapes (measured on Claude Code 2.1.358).
+
+| Refused | Why | Run instead |
+| --- | --- | --- |
+| `git -C <wt> ls-files`, with or without an exclusion | The guard refuses a listing without directories, and a command that names a hidden path. | For known directories, `git -C <wt> ls-files src test`. For all files, the command below this table. |
+| `rg <pattern> <wt> --glob '!<hidden>/**'` | The guard refuses a command that names a hidden path. | `rg -n <pattern> <wt>`. A unit worktree does not hold the hidden suite. In any other checkout, name the directories to search. |
+| `cd <wt> && git status` | The allowlist refuses `git` after `cd`. | `git -C <wt> status` |
+| `W=<wt>; git -C $W status`, or `<command>; echo "exit $?"` | The allowlist refuses shell variables. | Write the value in full. The Bash result already reports a failed exit code. |
+| `for f in a b; do cat $f; done` | The allowlist refuses loops over a variable. | `tail -n +1 <file> <file>`, which prints each file under its name. |
+| `git log -1 --format=%H%n%(trailers)` | Unquoted parentheses are shell syntax. | `git -C <wt> log -1 --format='%H%n%(trailers)'` |
+| `TAG=v1 node scripts/check.mjs` | The allow rule for `node` does not match behind an assignment. | Nothing, unless `permissions_allow` has a rule for that form. Leave the check to CI, and say so in the report. |
+
+This command lists the tracked files as stage 3 profiled them, without hidden paths and vendor directories:
+
+```sh
+jq -r '.files | keys[]' <repo>/.cstack/profile.json
+```
+
+Add what the branch changed since then with `git -C <wt> diff --name-only <base>...HEAD`.
 
 ## Paths
 

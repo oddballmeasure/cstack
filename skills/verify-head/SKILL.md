@@ -58,6 +58,7 @@ CONTEXT
 Intake: <store>/intake-<unit>.json
 Earlier feedback (what was already found and fixed): <store>/feedback-<unit>.md
 Verdict format: the header of <plugin root>/gates/check-verdict.mjs
+Tracked files, without hidden paths: jq -r '.files | keys[]' <repo>/.cstack/profile.json
 
 ACCEPTANCE
 Record exactly one verdict, as one single-quoted argument, never a heredoc: node <plugin root>/gates/record-verdict.mjs --store <store> --unit <unit> --sha <sha> --by <judge model> --verdict '<json>'. It writes <verdict path>. Nothing else changes.
@@ -76,6 +77,7 @@ No edits, no commits, no checkout, no stash, no push.
 
 REPORT
 The verdict path, the approve-or-reject call, and one line per finding.
+Each refused command, word for word. A refused command is never a finding.
 ```
 
 ### 4. Check the verifier left the tree alone
@@ -98,6 +100,8 @@ With `--store` and `--unit`, the gate writes the ledger row itself, keyed by (un
 - Exit 0. The verdict is `approved`.
 - Exit 1. The verdict is `rejected`.
 - Exit 2 (the file is missing or does not parse). The gate records nothing. Spawn one fresh verifier with the gate's error in the brief. A second exit 2 is `verifier-failed`, and the unit stops with failure `invalid_output`.
+  - When the first verifier reported refused commands, or that Bash is denied, add one CONTEXT line per command to the fresh brief: `Refused earlier: <command>. Use <form>.` or `Refused earlier: <command>. Leave it out.` Take the form from **Refused shapes** in the [harness notes](../cstack/references/claude-code-notes.md).
+  - The failure is `setup` instead of `invalid_output` only when a command the verdict cannot do without, such as `run-tests.mjs`, was refused to both verifiers. Name that command.
 
 Run the gate as its own Bash call. Read its result before the next command. Never chain it with a ledger write or a publish.
 

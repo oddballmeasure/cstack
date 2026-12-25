@@ -77,6 +77,19 @@ test("hidden-paths allows git listings that stay outside the hidden area", () =>
   }
 });
 
+test("the forms the skills give instead of refused shapes pass the guard", () => {
+  const r = repo();
+  const env = { CSTACK_UNIT: "U1", CSTACK_HEADLESS: "1" };
+  for (const command of ["git -C /w ls-files -- . ':(exclude)tests/acceptance'", "rg -n add /w --glob '!tests/acceptance/**'"]) {
+    const out = run(r, "Bash", { command }, env);
+    assert.equal(out.code, 2, command);
+    assert.match(out.err, /hidden-paths: command names a hidden path/, command);
+  }
+  for (const command of [`jq -r '.files | keys[]' ${r}/.cstack/profile.json`, "git -C /w ls-files src test", "git -C /w diff --name-only origin/main...HEAD", "rg -n add /w", "tail -n +1 /w/package.json /w/src/math.js", "git -C /w log -1 --format='%H%n%(trailers)'"]) {
+    assert.equal(run(r, "Bash", { command }, env).code, 0, command);
+  }
+});
+
 test("git listings are unrestricted for privileged roles and without hidden paths", () => {
   const r = repo();
   assert.equal(run(r, "Bash", { command: "git ls-files" }, { CSTACK_ROLE: "grader" }).code, 0);
