@@ -1,6 +1,6 @@
 ---
 name: program
-description: "Run a whole cstack program from a guideline prompt to a verified merged SHA on the base branch: preflight, spec (human gate H1), repo profile, the hidden e2e suite as PR #0, plan (human gate H2 unless autonomy send), orchestrated units, post-merge CI, a final grader-mode e2e proof and council review, then an audited report. Use for /cstack:program <guideline text or path> [--autonomy=stop|send] [--parallel=N] [--slug <s>], or /cstack:program --resume <slug>."
+description: "Use for /cstack:program with a guideline, or with --resume <slug>. Takes an idea from spec to a verified, merged SHA on the base branch."
 argument-hint: "<guideline text or path> [--autonomy=stop|send] [--parallel=N] [--slug <s>] | --resume <slug>"
 disable-model-invocation: true
 ---

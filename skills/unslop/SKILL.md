@@ -1,6 +1,6 @@
 ---
 name: unslop
-description: Use when editing or reviewing prose that will be published or committed (docs, PR text, commit messages, skill files), or when the user asks to de-slop text. Scans for a numbered catalog of AI-tell patterns and rewrites the text in plain, direct words.
+description: "Use when editing or reviewing prose that will be published or committed, or when the user asks to de-slop text. Removes AI-sounding patterns."
 ---
 
 <!-- Adapted from pstack skills/unslop/SKILL.md @ 519d36a (MIT, Lauren Tan). -->

@@ -10,9 +10,11 @@ Every skill, agent, hook and script in this repo follows these rules. The L0 lin
 
 ## Frontmatter
 
-- Required: `name` and `description`. The description is 1024 characters or fewer. **[lint]**
+- Required: `name` and `description`. **[lint]**
+- A description is at most 200 characters, or up to 260 where two skills would otherwise be confused. The lint fails above 260. **[lint]**
+- A description starts with its trigger: "Use when …", or "Use for /cstack:<name>" for a user-only skill. It keeps the words a person would really type. What the skill does inside (stages, file names, gates) belongs in the body. Claude Code gives the whole skill list one size budget, and a description that gets cut off triggers less well.
 - User-only entry skills (`program`, `full-send`, `full-stop`, `setup-cstack`, `scout`, `daemon`, `reflect`, `correct`, `eval-skill`) set `disable-model-invocation: true`.
-- Chainable skills keep model invocation on. Their description starts with a narrow trigger, for example "Use when a cstack unit needs to …".
+- Chainable skills keep model invocation on. Their trigger is narrow, for example "Use when a cstack unit needs to …".
 - No Cursor-only keys (`icon`, `color`). **[lint]**
 
 ## References between skills

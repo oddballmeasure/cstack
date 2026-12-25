@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: "Use when writing or reviewing docs, ADRs, READMEs, PR descriptions, commit messages or skill files. Layered technical-writing standard: Diataxis structure, Google developer style sentences, ASD-STE100 instruction rules, Global English syntax."
+description: "Use when writing or reviewing docs, ADRs, READMEs, PR descriptions, commit messages or skill files."
 ---
 
 <!-- Adapted from pstack skills/technical-writing/SKILL.md @ 519d36a (MIT, Lauren Tan). -->

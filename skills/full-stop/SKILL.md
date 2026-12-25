@@ -1,6 +1,6 @@
 ---
 name: full-stop
-description: "Do the same work as cstack:full-send for one unit or a whole program, but with autonomy stop for this run: never merge, and end each PR with one verdict (Ready to merge, Waiting for required approval, or Blocked). Use for /cstack:full-stop <issue number | guideline text or path>."
+description: "Use for /cstack:full-stop with an issue number or a guideline. Does the work of cstack:full-send, but never merges."
 argument-hint: "<issue number> | <guideline text or path> [--slug <s>] [--parallel=N]"
 disable-model-invocation: true
 ---

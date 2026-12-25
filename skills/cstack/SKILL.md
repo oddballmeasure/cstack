@@ -1,6 +1,6 @@
 ---
 name: cstack
-description: "cstack working style and router: verified work, deliberate subagents, gates over claims. Use for /cstack, or when a cstack skill says to read the mode skill first."
+description: "Use for /cstack, or when a cstack skill says to read the mode skill first. cstack's working rules, and the router to its other skills."
 ---
 
 <!-- Adapted from pstack skills/poteto-mode/SKILL.md @ 519d36a (MIT, Lauren Tan). -->

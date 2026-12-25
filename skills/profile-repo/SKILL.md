@@ -1,6 +1,6 @@
 ---
 name: profile-repo
-description: "Use when a cstack unit or plan needs the repo profile (stage 3), or the profile at .cstack/profile.json is missing or stale. Describes each tracked file (summary, capabilities, active/legacy/support) so planning can find the code that owns a behaviour. Re-describes only new and changed files, in batches of 5 per read-only explorer."
+description: "Use when a cstack unit or plan needs the repo profile (unit stage 3), or when .cstack/profile.json is missing or stale."
 ---
 
 <!-- Based on Cardinal's profiler (oddballmeasure/cardinal, roles/profiler.py, same owner). -->

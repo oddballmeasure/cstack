@@ -32,11 +32,16 @@ test("a clean tree passes", () => {
   assert.equal(r.status, 0, r.stdout);
 });
 
+test("a description of exactly 260 characters passes", () => {
+  const r = lint(fixture({ a: `---\nname: a\ndescription: ${"x".repeat(260)}\n---\n` }));
+  assert.equal(r.status, 0, r.stdout);
+});
+
 test("each rule fails on a violation", () => {
   const cases = [
     [{ a: ok("x") }, /does not match directory/],
     [{ a: "no frontmatter" }, /missing frontmatter/],
-    [{ a: `---\nname: a\ndescription: ${"x".repeat(1025)}\n---\n` }, /max 1024/],
+    [{ a: `---\nname: a\ndescription: ${"x".repeat(261)}\n---\n` }, /description is 261 chars \(max 260\)/],
     [{ a: `---\nname: a\ndescription: d\nicon: crown\n---\n` }, /key 'icon'/],
     [{ a: ok("a", "Uses cstack:missing.") }, /unknown skill cstack:missing/],
     [{ a: ok("a", "[x](references/nope.md)") }, /broken link/],

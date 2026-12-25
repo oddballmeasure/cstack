@@ -1,6 +1,6 @@
 ---
 name: how
-description: "Use when someone asks how code works (\"how does X work\", a walkthrough before a change, \"where should this live\", \"which module owns this\", \"is this the right layer\"), or when a cstack skill such as intake needs to find the files that own a behaviour. Explains subsystem architecture, runtime flow and ownership with file pointers. Read-only."
+description: "Use when someone asks how code works (\"how does X work\", \"where should this live\", \"which module owns this\", \"is this the right layer\") or wants a walkthrough before a change."
 ---
 
 <!-- Adapted from pstack skills/how/SKILL.md @ 519d36a (MIT, Lauren Tan). -->

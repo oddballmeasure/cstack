@@ -1,6 +1,6 @@
 ---
 name: verify-head
-description: "Use when a cstack unit has passed check-commit and needs a verdict at its exact HEAD. Spawns one read-only verifier subagent on a different model than the coder, gates its verdict file with check-verdict.mjs, which records its own result in the ledger keyed by (unit, sha). A rejected verdict goes to cstack:repair."
+description: "Use when a cstack unit passed check-commit and needs an independent verdict at its exact HEAD (unit stage 6)."
 ---
 
 <!-- Adapted from pstack skills/principle-prove-it-works/SKILL.md @ 519d36a (MIT, Lauren Tan). -->

@@ -1,6 +1,6 @@
 ---
 name: babysit-pr
-description: "Use when a cstack unit has an open PR and must drive it to green (unit stage 10). Waits with the Monitor tool on gates/pr-wait.mjs, then handles conflicts, review threads and failed CI in that order, each through its own unit stage, and runs cstack:review-loop once per new head before the merge gate. Writes every reply with cstack:leaving-pr-comments. Only the unit coordinator runs it, never a subagent."
+description: "Use when a cstack unit has an open PR to drive to green: failed CI, review threads, conflicts (unit stage 10). For the unit coordinator only, never a subagent."
 ---
 
 <!-- Adapted from tstack skills/babysit-pr/SKILL.md @ 92e38e2 (MIT, Theo Browne). -->

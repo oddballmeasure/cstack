@@ -1,6 +1,6 @@
 ---
 name: repair
-description: "Use when a cstack unit failed a gate and the implementer must try again: check-commit findings, verifier findings, agreed review-loop findings, a failed CI check (ci-log.mjs tail), or a merge conflict from sync-base. Turns the failure into a feedback section or a repair ticket (REPAIR-n, CI-REPAIR-n, SYNC-n) in the feedback file, counts rounds against config limits, and returns the failure kind when the limit is spent."
+description: "Use when a cstack unit failed a gate, a review or a CI check, or hit a merge conflict, and the implementer must try again."
 ---
 
 <!-- Based on Cardinal's coder/verifier roles. -->

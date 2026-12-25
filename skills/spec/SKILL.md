@@ -1,6 +1,6 @@
 ---
 name: spec
-description: "Use when cstack needs a spec from a guideline prompt (text or a file path), for example at step 1 of a program run. Writes <store>/spec.md per templates/spec.md: problem, users, goals, non-goals, requirements R1..Rn, e2e requirements E1..En with Covers lines, constraints and a measurable done predicate. Batches every open question into one AskUserQuestion call with a default per question (headless: takes the defaults and logs them). Ends when gates/check-spec.mjs passes."
+description: "Use when cstack needs a spec from a guideline prompt (text or a file path), for example at step 1 of a program run."
 argument-hint: "<guideline text or path> [--run <slug>] [--approval-question] [--amend <question or change>]"
 ---
 

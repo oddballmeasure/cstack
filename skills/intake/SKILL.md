@@ -1,6 +1,6 @@
 ---
 name: intake
-description: "Use when a cstack unit reaches intake (stage 4) for a GitHub issue. Decides whether cstack takes the issue (feature, bug, chore, question, reject, needs_human) and, if so, splits it into 1 to 4 tickets in dependency order, each requirement covered exactly once, with target files taken from the repo profile. Writes <store>/intake-<unit>.json that must pass gates/check-intake.mjs."
+description: "Use when a cstack unit must classify a GitHub issue and split it into tickets (unit stage 4)."
 ---
 
 <!-- Based on Cardinal's orchestrator (oddballmeasure/cardinal, skills/orchestrator/SKILL.md and roles/orchestrator.py, same owner). -->

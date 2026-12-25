@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: "Use when cstack must run a planned program of units to the end, for example at step 5 of a program run after cstack:plan. Coordinates every unit in units.tsv: picks ready units in dependency order, runs them in-session (5 units or fewer, parallel 1) or as detached headless workers under systemd-run (a rolling window of config parallel), drains the inbox, restarts a dead worker once, re-queues usage-limited units after the reset, runs cstack:post-merge-ci after each merge, and never ends its turn while units are in flight."
+description: "Use when cstack must run a planned program of units to the end, for example at step 5 of a program run, after cstack:plan."
 argument-hint: "--run <slug>"
 ---
 

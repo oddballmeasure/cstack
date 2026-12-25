@@ -1,6 +1,6 @@
 ---
 name: review-loop
-description: "Use when a diff needs an independent review loop before it ships: cstack:unit stage 10 runs it on the PR diff once per new head, and a human can ask for it on a branch, a PR or a pasted diff (\"review loop\", \"review this until it is clean\"). A reviewer on a different Claude model from the author reviews in fresh context each round. The main agent re-grades every finding, keeps a ledger, fixes the smallest thing, and sends disputes to the human. Budget end is not approval."
+description: "Use when a branch, a PR or a pasted diff needs an independent review before it ships (\"review loop\", \"review this until it is clean\"), or at unit stage 10. An adversarial review goes to cstack:interrogate."
 argument-hint: "[<pr-number> | <path to diff>]"
 ---
 

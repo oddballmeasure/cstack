@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "Use when cstack needs a multi-unit plan from a spec and e2e plan, for example at step 4 of a program run after PR #0 merged. Writes <store>/plan.md and <store>/units.tsv (through orch unit add) that pass gates/check-plan.mjs, settles one-way doors with cstack:architect or cstack:arena and factual forks with cstack:prototype, then files one GitHub issue per unit (labelled <prefix>:ready only when its dependencies are met). Human gate H2 (approve the plan) unless the run's autonomy is send."
+description: "Use when cstack must turn a spec and its e2e plan into units, issues and an order, for example at step 4 of a program run."
 argument-hint: "--run <slug>"
 ---
 

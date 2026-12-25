@@ -1,6 +1,6 @@
 ---
 name: status
-description: "Use when the human asks how a cstack run is going, or when cstack:orchestrate closes a run. Gives one short report under 150 words: the frontier, units by state, the verification ledger, and each item waiting on the human with what to decide and a recommended choice. Also for /cstack:status <slug>."
+description: "Use when the user asks how a cstack run is going, or when cstack:orchestrate closes a run."
 argument-hint: "[<slug>]"
 ---
 

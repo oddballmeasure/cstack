@@ -1,6 +1,6 @@
 ---
 name: maintain-verification-skill
-description: "Use when a project's verification skill (.claude/skills/verify-<app>/) and its feature map need an audit, or the app changed under them. Periodic pass: parallel read-only source readers per feature, one live session that drives every feature, and at most one PR of proven corrections. Ends clean, changed or blocked."
+description: "Use when a project's .claude/skills/verify-<app>/ skill or its feature map needs an audit, or when the app changed under them."
 ---
 
 <!-- Adapted from pstack skills/maintain-verification-skill/SKILL.md @ 519d36a (MIT, Lauren Tan). -->

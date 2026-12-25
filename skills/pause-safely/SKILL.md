@@ -1,6 +1,6 @@
 ---
 name: pause-safely
-description: "Use only when the human explicitly asks a cstack session to pause or stop for now, or before a known compaction. Stops at a safe boundary, makes the work durable (a wip commit without a ticket trailer, the run store), writes a resume note that cstack:resume-run reads, and for a coordinator stops new launches. Never for 'keep going'."
+description: "Use only when the user explicitly asks a cstack session to pause or stop for now, or before a known compaction. Never for \"keep going\"."
 argument-hint: "[--run <slug>]"
 ---
 

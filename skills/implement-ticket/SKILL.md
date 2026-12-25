@@ -1,6 +1,6 @@
 ---
 name: implement-ticket
-description: "Use when a cstack unit needs one ticket implemented in its worktree (T1, REPAIR-1, CI-REPAIR-1, SYNC-1). The unit coordinator spawns one worker subagent, then decides the attempt with check-commit.mjs. The worker's own account never counts. On FAIL it routes the findings to cstack:repair."
+description: "Use when a cstack unit needs one ticket implemented in its worktree (T1, REPAIR-1, CI-REPAIR-1, SYNC-1)."
 ---
 
 <!-- Adapted from pstack skills/poteto-mode/playbooks/feature.md and playbooks/bug-fix.md @ 519d36a (MIT, Lauren Tan). -->

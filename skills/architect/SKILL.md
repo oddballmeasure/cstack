@@ -1,6 +1,6 @@
 ---
 name: architect
-description: "Use when cstack faces a one-way door (a public interface, an on-disk format, a module boundary several units build on), for example while cstack:plan cuts units. Sketches types, signatures and module structure with not-implemented bodies, runs cstack:arena for at least two structurally distinct candidates, and returns one synthesized sketch plus a rationale. Also for /cstack:architect."
+description: "Use when cstack must design a one-way door before code: a public interface, an on-disk format, or a module boundary that several units build on."
 argument-hint: "<task> [--run <slug>] [--checkpoint]"
 ---
 

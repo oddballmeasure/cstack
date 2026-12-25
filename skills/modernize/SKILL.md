@@ -1,6 +1,6 @@
 ---
 name: modernize
-description: "Use when asked to rebase, refresh, revive or \"modernize\" an old pull request, or when cstack:takeover inherits a branch that has fallen behind its base. Checks whether the PR's goal still belongs before it rebases, then recommends MODERNIZE, REWORK or CLOSE. Rebases and pushes only on MODERNIZE, with --force-with-lease pinned to the observed head. Never merges."
+description: "Use when asked to rebase, refresh, revive or \"modernize\" an old pull request, or when an inherited branch has fallen behind its base."
 argument-hint: "<pr-number | pr-url>"
 ---
 

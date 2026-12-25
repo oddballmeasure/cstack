@@ -1,6 +1,6 @@
 ---
 name: file-pr
-description: "Use when a cstack unit has a published, verified branch and needs its pull request (unit stage 9). Opens one real PR for the branch, or reuses the open one, with a body that starts `Closes #N`, names the proof, and ends with the cstack footer."
+description: "Use when a cstack unit has a published, verified branch and needs its pull request (unit stage 9)."
 ---
 
 <!-- Adapted from tstack skills/file-pr/SKILL.md @ 92e38e2 (MIT, Theo Browne). -->
