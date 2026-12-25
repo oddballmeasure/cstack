@@ -10,7 +10,8 @@ const problems = [];
 const report = (file, msg) => problems.push(`${(path.relative(ROOT, file) || file).split(path.sep).join("/")}: ${msg}`);
 
 const ALLOWED_SKILL_KEYS = new Set(["name", "description", "disable-model-invocation", "argument-hint", "allowed-tools", "model", "paths", "user-invocable"]);
-const ALLOWED_AGENT_KEYS = new Set(["name", "description", "tools", "model", "color"]);
+const ALLOWED_AGENT_KEYS = new Set(["name", "description", "tools", "model", "effort", "color"]);
+const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
 const BANNED = [
   [/poteto/i, "Cursor-only name 'poteto'"],
   [/pstack:/, "pstack: skill prefix"],
@@ -102,6 +103,8 @@ for (const file of walk(path.join(ROOT, "agents")).filter((f) => f.endsWith(".md
   if (parsed.fm.name !== base) report(file, `agent name '${parsed.fm.name}' does not match file '${base}'`);
   if (!parsed.fm.description) report(file, "agent description is empty");
   for (const k of Object.keys(parsed.fm)) if (!ALLOWED_AGENT_KEYS.has(k)) report(file, `agent frontmatter key '${k}' is not allowed`);
+  const { effort } = parsed.fm;
+  if (effort !== undefined && !EFFORT_LEVELS.includes(effort)) report(file, `agent effort '${effort}' is not one of ${EFFORT_LEVELS.join(", ")}`);
 }
 
 // Content rules over every markdown file in skills/ and agents/

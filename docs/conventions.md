@@ -14,7 +14,7 @@ Every skill, agent, hook and script in this repo follows these rules. The L0 lin
 - User-only entry skills (`program`, `full-send`, `full-stop`, `setup-cstack`, `scout`, `daemon`, `reflect`, `correct`, `eval-skill`) set `disable-model-invocation: true`.
 - Chainable skills keep model invocation on. Their description starts with a narrow trigger, for example "Use when a cstack unit needs to …".
 - No Cursor-only keys (`icon`, `color`). **[lint]**
-- The unit's subagents set `effort`: `medium` for the worker, verifier and reviewer, `low` for the explorer. So a session at a higher level does not raise the cost of its helpers. In Claude Code, `CLAUDE_CODE_EFFORT_LEVEL` still overrides it.
+- An agent's `effort` is `low`, `medium`, `high`, `xhigh` or `max`. **[lint]** The unit's subagents set it: `medium` for the worker, verifier and reviewer, `low` for the explorer. So a session at a higher level does not raise the cost of its helpers. In Claude Code, `CLAUDE_CODE_EFFORT_LEVEL` still overrides it.
 
 ## References between skills
 
