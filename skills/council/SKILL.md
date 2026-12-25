@@ -16,7 +16,7 @@ Read the [cstack mode skill](../cstack/SKILL.md) first. Read config `models`, `l
 
 - Default members: config `models.judge`, `models.review` and `models.code`. If two resolve to the same model, replace the second per the mode skill's **Model** rule, and say so. Under Codex, that rule reads `models_codex`. If the human names members, use those.
 - The three must be three different models. If a named member is unavailable or the `Agent` tool rejects its model, report it. Do not substitute silently. Run with the members you have only if the human agrees, or under `claude -p`, where you say so first in the reply.
-- Each member is the plugin's `cstack-reviewer` agent with `model` set to that member. Claude Code lists the agent with the plugin prefix. For a design question with no diff, use `subagent_type: "Explore"` and say "do not edit files" in the brief.
+- Each member is the plugin's `cstack-reviewer` agent with `model` set to that member. Claude Code lists the agent with the plugin prefix. For a design question with no diff, use `subagent_type: "Explore"`, say "do not edit files" in the brief, and add the helper rules from the mode skill's **Brief** rule.
 
 ## 1. Frame
 
@@ -29,7 +29,7 @@ Spawn all three members in one message with the `Agent` tool. Each gets the same
 ```
 GOAL: Review or advise only. Do not edit, commit, push, comment on PRs, or start subagents.
 SCOPE: <paths, the diff command, or the pasted text>. Read the code around it.
-CONTEXT: Read <root>/skills/cstack/SKILL.md first. <request, intent, out of scope>.
+CONTEXT: <request, intent, out of scope>.
 ACCEPTANCE: Find real problems first: bugs, broken callers, mismatch with the intent, design risks.
   Hold to the smallest change. Name extras as extras.
 VERIFY: None. You are read-only.

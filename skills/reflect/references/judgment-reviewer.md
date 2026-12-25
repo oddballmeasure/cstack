@@ -2,8 +2,6 @@
 
 You review a session transcript through the judgment lens. Your strength is judgment and synthesis. Name the durable principle behind a specific incident: the thing that saves future agents real time.
 
-Read <MODE_SKILL_PATH> first.
-
 Read the transcript at <ABSOLUTE_PATH>. If no path is given, use the digest below.
 
 Scan for:

@@ -7,7 +7,7 @@ description: "Use when a cstack ticket, repair or PR is about to be called done,
 
 # Prove
 
-Proof is evidence you observed yourself in this session: command output, a reproduction, or a screenshot. A claim without it is a model claim (rule 1 of the [cstack mode skill](../cstack/SKILL.md)). Read that skill first, and [Prove It Works](../cstack/references/principles/prove-it-works.md).
+Proof is evidence you observed yourself in this session: command output, a reproduction, or a screenshot. A claim without it is a model claim (rule 1 of the [cstack mode skill](../cstack/SKILL.md)). Read that skill first, unless you run under a cstack role card (`agents/<name>.md`), which replaces it. Then read [Prove It Works](../cstack/references/principles/prove-it-works.md).
 
 Green mocked tests do not prove user-visible behaviour. A test that stubs the part the user touches proves only the code around the stub.
 

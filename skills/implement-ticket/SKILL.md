@@ -67,7 +67,6 @@ Target files (a starting point, not a limit): <target_files>.
 Lanes (graded later by a hidden suite you never see): <ids or none>.
 
 CONTEXT
-Read first: <plugin root>/skills/cstack/SKILL.md
 Intake: <store>/intake-<unit>.json
 Feedback: <store>/feedback-<unit>.md. Act on the latest section for <id>. <"none yet" on attempt 1>
 Attempt: <k> of <limits.coder_attempts>.
@@ -95,8 +94,8 @@ The last test command output you observed (tail only). Anything you could not do
 
 Method line by classification:
 
-- **feature.** Name the data shape first and choose its structure per the Model the Domain principle. Make the smallest change that delivers the ticket. Commit in small verified steps per the Sequence Verifiable Units principle.
-- **bug.** Reproduce the bug first with a failing boundary test (`cstack:tdd`). Every shipped line traces to that evidence. Fix the root cause, not the symptom. The repro must pass after the fix.
+- **feature.** Name the data shape first. Choose a structure that makes invalid states impossible, instead of one more branch or flag. Make the smallest change that delivers the ticket. Commit in small steps, and check each one before the next.
+- **bug.** Reproduce the bug first with a failing boundary test. Run it before the fix, and see it fail for the reason the issue gives. Every shipped line traces to that evidence. Fix the root cause, not the symptom. The repro must pass after the fix.
 - **chore.** Make the change. Documentation-only work needs no tests. Do not add tests that only assert document strings.
 - **repair tickets.** Resolve every finding in the latest feedback section without regressing earlier work.
 

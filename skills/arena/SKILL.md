@@ -23,7 +23,7 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 ## Phase B: Fan out
 
-Spawn all N subagents in one message with the `Agent` tool. Use `subagent_type: "general-purpose"` for candidates that write files. Each brief has the headings GOAL, SCOPE, CONTEXT, ACCEPTANCE, VERIFY, FORBIDDEN, REPORT and holds: the task, the path to the shared grounding, the candidate's own output path, the mode skill's absolute path (read it first), config `paths_hidden` and `paths_off_limits` under FORBIDDEN, and the instruction to produce the artifact plus a short rationale that names the alternatives it considered and what it rejected.
+Spawn all N subagents in one message with the `Agent` tool. Use `subagent_type: "general-purpose"` for candidates that write files. Each brief has the headings GOAL, SCOPE, CONTEXT, ACCEPTANCE, VERIFY, FORBIDDEN, REPORT and holds: the task, the path to the shared grounding, the candidate's own output path, the helper rules from the mode skill's **Brief** rule, config `paths_hidden` and `paths_off_limits` under FORBIDDEN, and the instruction to produce the artifact plus a short rationale that names the alternatives it considered and what it rejected.
 
 Wait for all N per the mode skill's **Background** rule. In a headless session that means `run_in_background: false`.
 
@@ -31,7 +31,7 @@ If a candidate produces no output, go on with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After every candidate has finished, spawn one read-only judge (`subagent_type: "Explore"`, brief says "do not edit files"). Its model is a config role not used by any runner, `review` by default. If every role names the same model, use it and note that the judge shares the runners' model. The judge sees the rubric and the candidates by path label, scores each criterion, and recommends a base with its reasons. In an interactive session, the judge runs while you read in Phase D. In a headless session it blocks, so read the candidates first, then spawn the judge.
+After every candidate has finished, spawn one read-only judge (`subagent_type: "Explore"`, brief says "do not edit files" and holds the helper rules). Its model is a config role not used by any runner, `review` by default. If every role names the same model, use it and note that the judge shares the runners' model. The judge sees the rubric and the candidates by path label, scores each criterion, and recommends a base with its reasons. In an interactive session, the judge runs while you read in Phase D. In a headless session it blocks, so read the candidates first, then spawn the judge.
 
 ## Phase D: Pick a base
 

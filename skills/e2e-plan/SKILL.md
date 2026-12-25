@@ -99,7 +99,7 @@ Log the command and the commit SHA. Gates in this skill read the config from `<w
 Write the brief to `<store>/brief-e2e.md` with the Write tool. Use the headings GOAL, SCOPE, CONTEXT, ACCEPTANCE, VERIFY, FORBIDDEN, REPORT. It holds:
 
 - GOAL: `<store>/e2e-plan.md` and a suite under `<hidden>/` that pass the gates below.
-- CONTEXT: the absolute paths of `<root>/skills/cstack/SKILL.md` (read it first), this skill's `SKILL.md` (for **Amend the suite**), `<root>/skills/e2e-plan/references/author-job.md` (follow it), `<store>/spec.md`, `<root>/templates/e2e-plan.md`; the worktree `<wt>`; the store `<store>`; the slug; the issue `<N>`; the driver and any verify skill path; the `e2e_command` as written in `<wt>/.cstack/config.json`.
+- CONTEXT: the absolute paths of `<root>/skills/e2e-plan/references/author-job.md` (read it first and follow it), this skill's `SKILL.md` (only for an amendment, and only its **Amend the suite** section), `<store>/spec.md`, `<root>/templates/e2e-plan.md`; the worktree `<wt>`; the store `<store>`; the slug; the issue `<N>`; the driver and any verify skill path; the `e2e_command` as written in `<wt>/.cstack/config.json`.
 - ACCEPTANCE and VERIFY: the red check, the mutation spot-check and the gate commands from `references/author-job.md`, verbatim with absolute paths.
 - FORBIDDEN: everything outside `<hidden>/`, `<store>` and `/tmp/cstack-mutation/<slug>/`; config; pushes; GitHub writes; product code.
 - REPORT: the report section of the agent file.

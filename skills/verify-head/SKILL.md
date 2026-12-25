@@ -55,7 +55,6 @@ Requirements: <R1: text>, <R2: text>.
 Lanes: <ids or none>.
 
 CONTEXT
-Read first: <plugin root>/skills/cstack/SKILL.md
 Intake: <store>/intake-<unit>.json
 Earlier feedback (what was already found and fixed): <store>/feedback-<unit>.md
 Verdict format: the header of <plugin root>/gates/check-verdict.mjs

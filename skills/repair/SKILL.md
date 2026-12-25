@@ -152,7 +152,7 @@ Acceptance: `Both sides' changes are kept`, `No conflict markers remain`, `The r
 
 Before you append, compare the new findings with the previous section of the same kind. If a finding repeats, add this line to the task text:
 
-> This finding survived the previous round. Two fixes on one premise failed the same gate. Apply the Attack the Premise principle before you change code.
+> This finding survived the previous round. Two fixes on one premise failed the same gate. Before you change code, write down the one belief that both fixes assumed. Make an observation that would come out differently if that belief were false. If it is false, look for the cause elsewhere.
 
 ## Log and return
 

@@ -18,7 +18,7 @@ Use the caller's files, diff, or pasted text. Otherwise use the current diff aga
 
 ## Steps
 
-1. **Spawn.** Use the `Agent` tool with the plugin's `comment-sicko` agent (Claude Code lists it with the plugin prefix). Pass the scope: file paths, the diff command, or the pasted text verbatim. For pasted text, tell it to return the cleaned text and edit nothing on disk. Do not restate its rules.
+1. **Spawn.** Use the `Agent` tool with the plugin's `comment-sicko` agent (Claude Code lists it with the plugin prefix). Pass the scope: file paths, the diff command, or the pasted text verbatim. Pass config `paths_hidden` and `paths_off_limits` too. For pasted text, tell it to return the cleaned text and edit nothing on disk. Do not restate its rules.
 2. **Audit its report and diff.**
    Reject the report when it:
    - edits application code, or edits outside the scope;

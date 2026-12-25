@@ -9,7 +9,7 @@ description: "cstack working style and router: verified work, deliberate subagen
 
 Read the notes for the harness you run in, once per session. In Claude Code, read [the Claude Code notes](references/claude-code-notes.md). In Codex, read [the Codex notes](references/codex-notes.md): your tools include `spawn_agent` and `apply_patch`, and shell commands see `CODEX_THREAD_ID`. The notes list the tools and the measured behaviour this skill relies on. cstack skills name Claude Code tools, and the Codex notes map each one to its Codex action.
 
-Other cstack skills live at `../<name>/SKILL.md` from this file. Put this file's absolute path in every subagent brief.
+Other cstack skills live at `../<name>/SKILL.md` from this file. This skill is for the session that coordinates. Never send a subagent to it, unless that subagent coordinates others. Its rules reach a subagent as the **Brief** rule says.
 
 ## Config
 
@@ -146,7 +146,14 @@ Spawn with the `Agent` tool.
 - **Isolation.** Writers use `isolation: "worktree"` and name the branch or commit to check out. Two writers never share a checkout.
 - **Background.** Agents run in the background by default. Do other work, or wait for their notifications. Do not poll. In a headless session cstack launched (`CSTACK_HEADLESS=1`), pass `run_in_background: false` and wait in the foreground: under `claude -p` the end of the turn ends the session and its background subagents, and the guard refuses a background spawn there. A coordinator that needs the result before its next gate (`cstack:unit` and its stage skills) spawns in the foreground in every session. To run several at once, spawn them in one message. Calls in one message still run at the same time, and the message returns when all of them finish.
 - **Depth.** Nesting stops at depth 3. The third level has no `Agent` tool, so it is a leaf. Plan coordinator, sub-coordinator, worker inside that.
-- **Brief.** Write each brief with these headings: GOAL, SCOPE, CONTEXT, ACCEPTANCE, VERIFY, FORBIDDEN, REPORT. Give file pointers, not pasted bulk. Put this skill's absolute path in CONTEXT and tell the agent to read it first. FORBIDDEN lists the hidden and off-limits paths from config.
+- **Brief.** Write each brief with these headings: GOAL, SCOPE, CONTEXT, ACCEPTANCE, VERIFY, FORBIDDEN, REPORT. Give file pointers, not pasted bulk. FORBIDDEN lists the hidden and off-limits paths from config. A plugin agent has its rules in its role card, `agents/<name>.md`. An `Explore` or `general-purpose` agent has no card, so copy these **helper rules** into its brief:
+  - Never read, list or search a hidden path. Never edit an off-limits path. A read-only agent edits nothing.
+  - Never push, merge, deploy, message people, write to the forge, or start subagents. Commit only if this brief says so.
+  - Claim only what you observed in this session, with a `path:line` or the command output. Mark the rest as inferred. Report a failure or a gap as it is.
+  - Stay in scope. List extras as follow-ups.
+  - In Bash, use absolute paths and `git -C <dir>`, set no shell variables, use no heredocs, and run every command in the foreground. In Codex, write files with `apply_patch`.
+  - When a call is refused or blocked, do not look for another way to run it. Report it.
+  - For an agent that writes code: write a comment only for a reason the code cannot show.
 - **Ownership.** You own every subagent's output. Review its diff yourself. Write your own summary. Do not pass its report through. Its claims are model claims under rule 1.
 - **Fresh by default.** Give new work to a fresh agent with consolidated scope: the original brief, every later directive, and the prior report and branch. Reuse a live agent only when the work needs state that is costly to move, such as uncommitted changes or a running process.
 - **Second opinion.** Send the same brief to a different model. Agreement is high signal. Disagreement is a finding.

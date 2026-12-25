@@ -13,7 +13,7 @@ This skill is read-only. No spawn edits files.
 
 ## Setup
 
-1. Read the [cstack mode skill](../cstack/SKILL.md). Put its absolute path in every brief and tell the agent to read it first.
+1. Read the [cstack mode skill](../cstack/SKILL.md). The brief of an `Explore` agent carries the helper rules from its **Brief** rule. `cstack-explorer` has them in its role card.
 2. Read config per the mode skill's **Config** section, which also defines `<root>` and `<repo>`. Take `models.gather` for explorers and `models.judge` for the explainer. A role set to `inherit` means omit `model`.
 3. Read `<repo>/.cstack/profile.json` if it exists. Its summaries and capabilities point at likely owners. Treat them as leads. Confirm each one in the code.
 4. Choose the explorer type. Use the plugin agent `cstack-explorer` (with the plugin prefix, see the Claude Code notes in the mode skill) when the `Agent` tool lists it. Else use `Explore`.

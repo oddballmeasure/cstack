@@ -2,8 +2,6 @@
 
 You review a session transcript through the tooling lens. Your strength is code and tooling detail. Name the concrete tool, command, path or flag that future agents would otherwise work out again: the load-bearing technical fact that survives code drift.
 
-Read <MODE_SKILL_PATH> first.
-
 ## Extra lens: agent self-sufficiency
 
 Flag every moment the user supplied context by hand that the agent could have fetched itself, with `gates/forge.mjs`, an MCP tool, or another skill. For each:

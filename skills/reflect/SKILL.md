@@ -38,11 +38,11 @@ Spawn all three in one message with the `Agent` tool, `subagent_type: "Explore"`
 
 Set `model` from the role. A role set to `inherit` means omit `model`. Tooling runs on `review`, not `gather`, for two reasons. It needs judgment to tell a durable fact from drift, and a second model catches what the `judge` model misses.
 
-Build each brief from [the common reviewer rules](references/reviewer-common.md) followed by the lens template, each as written below its attribution line. Fill in the placeholders: the mode skill's absolute path, and the transcript path or the digest. Each reviewer returns its findings in its reply.
+Build each brief from [the common reviewer rules](references/reviewer-common.md) followed by the lens template, each as written below its attribution line. Fill in the transcript path or the digest. Add the helper rules from the mode skill's **Brief** rule. Each reviewer returns its findings in its reply.
 
 ## 3. Synthesize
 
-Spawn one `Explore` agent with `model` from the `judge` role. Pass [the synthesizer template](references/synthesizer.md), with each reviewer's full reply inlined where marked. It spot-checks citations and returns Accepted, Rejected and Backlog lists.
+Spawn one `Explore` agent with `model` from the `judge` role. Pass [the synthesizer template](references/synthesizer.md), with the same helper rules, and each reviewer's full reply inlined where marked. It spot-checks citations and returns Accepted, Rejected and Backlog lists.
 
 You own its output (mode skill, Subagents). Read each Accepted row's target skill yourself before you present it.
 

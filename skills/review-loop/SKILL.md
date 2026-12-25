@@ -73,14 +73,14 @@ Round 1 brief:
 
 ```
 GOAL: Review only. Do not edit, commit, push, comment on PRs, or start subagents.
-CONTEXT: Read <root>/skills/cstack/SKILL.md first. Repo: <abs path or "pasted">. Base: <sha>. Head: <sha>.
+CONTEXT: Plugin root: <root>. Repo: <abs path or "pasted">. Base: <sha>. Head: <sha>.
   Intent: <intent>. Out of scope: <scope>. Checks: <results>.
 SCOPE: git diff <base>...<head> [-- <paths>], or the diff below. Read the surrounding code.
 ACCEPTANCE: Find bugs, broken callers, and mismatch with the intent. Skip style unless it hides a bug.
   Hold to the smallest change. Flag code, tests or guards the intent does not need.
   Other paths, rare cases, small perf, extra compat: nits.
   blocker = the intended case is wrong. should = a real bug callers will hit, inside the intent. nit = the rest.
-VERIFY: None required. Run tests only in the form your agent file allows.
+VERIFY: None required. Run tests only in the form your role card allows.
 FORBIDDEN: <paths_hidden>, <paths_off_limits>, any write, any GitHub call.
 REPORT:
 VERDICT: APPROVE or CHANGES
