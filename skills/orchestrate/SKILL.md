@@ -69,7 +69,6 @@ Log the choice: `<log> "orchestrate" "level <A|B>" "<n> units, parallel <p>" "<s
 2. Write standing orders once, before any launch: `<orch> standing add "<line>"` for each run-wide constraint (autonomy, forbidden paths, anything the human said). Workers read them through `cstack:unit`.
 3. `<orch> frontier set --repo <repo>`.
 4. Park each named gate that is not parked yet: for every `hold <unit> on gate <id> (unparked)` line from `<worker> next --store <store>`, run `<orch> gate park <id> --question "<Question line of ## Gate <id> in plan.md>" --options "approve|reject" --default reject`. The default is reject, so no default ever releases a checkpoint. H2 keeps its default approve: it is a recommendation, and headless sessions cannot resolve either gate. Park each id once. Never park a gate that is already resolved: that would reopen it.
-5. Create the TodoWrite list: `Launch`, `Drain`, `Land`, `Close`.
 
 ## Level A loop
 

@@ -11,7 +11,7 @@ cstack skills use Claude Code tool names directly. This file lists the tools and
 | `Agent` | Spawn a subagent. Fields: `subagent_type`, `model`, `isolation`, `run_in_background`, `prompt`, `description`. |
 | `Skill` | Run another cstack skill by name, for example `cstack:unslop`. It works inside subagents. |
 | `AskUserQuestion` | Ask the human a decision question. It is absent in `claude -p`. There, take the safe default, log it, and put the question first in the final message. |
-| `TodoWrite` | Keep the step list. When the session has no `TodoWrite`, keep the list in the reply and update it at each phase. |
+| `TodoWrite` | Optional. A step list is useful when a person watches. Progress lives in git and the run store. |
 | `Monitor` | Wait on a watcher script. The session ends its turn, stays alive, and wakes on the event. It works in `-p` mode. |
 | `Grep`, `Glob` | When the session lacks them, use `Bash` with `rg`. |
 

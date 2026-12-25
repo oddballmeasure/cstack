@@ -10,8 +10,6 @@ argument-hint: "<task> [--n <count>]"
 
 Read the [cstack mode skill](../cstack/SKILL.md) first. Read config `models` per its **Config** section, which also defines `<root>` and `<repo>`.
 
-Open a TodoWrite list with one entry per phase before you launch anything: Frame, Fan out, Cross-judge, Pick, Graft, Verify.
-
 ## Phase A: Frame
 
 Every candidate gets the same prompt, so the prompt is the contract.

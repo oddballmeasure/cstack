@@ -59,22 +59,6 @@ Every skill reads the run's autonomy and parallelism from `<settings>`, not from
 
 So `--autonomy=send` in a session the human did not launch that way stays `stop`. `<settings>` prints a `note:` line when that happens.
 
-## The step list
-
-Create a TodoWrite list with these nine items at the start, and keep it current:
-
-0. Preflight
-1. Frame (H1)
-2. Understand
-3. E2E first (PR #0)
-4. Plan (H2)
-5. Execute
-6. Integrate
-7. Final proof
-8. Close
-
-A step you skip stays in the list as `skip: <reason>`.
-
 ## Decision log
 
 Log one row per step transition with `cstack:show-me-your-work`, and one row per failed gate, per human gate, per default taken and per skip:
@@ -191,7 +175,7 @@ Leave the store intact. It is the postmortem.
 
 1. If `<store>/run.json` does not exist or its `entry` is not `program`, stop: there is no program to resume. Never rewrite `run.json`.
 2. Run `cstack:resume-run <slug>`. It reconciles units with GitHub, settles orphans, and is idempotent. When it would hand the run to `cstack:orchestrate`, continue here instead.
-3. Rebuild the step list. Mark each step done when its check holds, in order. Continue at the first step whose check fails.
+3. Check the steps in order against this table. Continue at the first step whose check fails.
 
 | Step | Done when |
 |---|---|

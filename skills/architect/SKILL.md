@@ -14,10 +14,6 @@ Read the [cstack mode skill](../cstack/SKILL.md) first. Read config `models` per
 
 Under `cstack:plan`, the output is a design package that becomes the first unit, not code. Phase D then belongs to that unit's worker. Write the package to `<store>/architect/<topic>/` when a run store exists (`--run <slug>` sets `<store>` to `<repo>/.cstack/runs/<slug>/`), else to `/tmp/cstack-architect/<topic>/`.
 
-## Start
-
-Open a TodoWrite list with one entry per phase before you start: 1 Ground, 2 Sketch, 3 Agree, 4 Implement, 5 Scrap.
-
 ## Phase A: Ground the problem
 
 Build a real model of every system the new code touches. Run `cstack:how` over the relevant subsystems. Naming a file is not grounding. Produce the explanation `cstack:how` prescribes. If the design redefines ownership or layering, read the history of the existing shape too (`git log` on its files, the PRs that made it), so its rationale becomes a constraint, not a guess.

@@ -76,29 +76,6 @@ Read any other skill only when a route sends you to it: `repair`, `sync-base`, `
 
 Do not run the gates of these stages by hand, and do not log their rows again.
 
-## Stage list
-
-Create this TodoWrite list at the start, one item per stage, verbatim:
-
-```
-0 Preflight
-1 Claim
-2 Isolate
-3 Profile
-4 Intake
-5 Implement
-6 Verify
-7 Sync
-8 Publish
-9 PR
-10 Babysit
-10b Review
-11 Merge gate
-12 Settle
-```
-
-Mark a stage `in_progress` when you start it and `completed` when its gate passes. Mark a skipped stage completed and rename it `<n> <Stage> (skip: <reason>)`, for example `3 Profile (skip: profile current)`. When a back edge sends the unit to an earlier stage, set that stage and every later one back to `pending`.
-
 ## Decision log
 
 Keep `<store>/decisions.tsv` with `cstack:show-me-your-work`. `<step>` writes the rows for the stages it runs. Write the others yourself, one per stage transition and one per failed gate:
@@ -116,8 +93,7 @@ If the log already has rows from another run, write a `start` row first, as `cst
 1. Read the last rows of `<store>/decisions.tsv`.
 2. Run the stage 5 gate on HEAD once, as `next` says. A failed attempt can leave a commit with a trailer. If the gate fails, the newest ticket is not done.
 3. When `resume.intake` is false, `next` sends you to stage 3 or 4 first. When it is true, a stale profile no longer matters. Skip each ticket in `resume.tickets`. Never redo a passed gate unless HEAD changed since it passed. Step 10b passed if `<store>/review-<unit>-rounds.tsv` has an `APPROVE` round at HEAD and `<store>/review-<unit>.tsv` has no `open` blocker or should.
-4. Resume at the first stage whose gate has not passed for the current HEAD. Mark the earlier stages completed in the TodoWrite list.
-
+4. Resume at the first stage whose gate has not passed for the current HEAD.
 ## Procedure
 
 ### 0 to 3: start
@@ -281,7 +257,7 @@ Once the unit has its outcome, go to **Close**.
 Every outcome that reaches a report ends here: merged, ready to merge, waiting for approval, needs a decision, not taken, failed, or an error you can only report. The unit is not done when `finish` returns.
 
 1. In the message of the unit's last gate call (`<step> finish`, or the settle call), add `node <root>/skills/show-me-your-work/scripts/transcript.mjs`. It prints the transcript's path.
-2. When the last row is in the log, spawn the trail reviewer on `models.review`, as `cstack:show-me-your-work` describes (**Cross-model review of the trail**), with its limits in the brief. Give it the audit of the log too. In the same message, do what is left and adds no row: stop the Monitor, update the TodoWrite list, read what the report still needs.
+2. When the last row is in the log, spawn the trail reviewer on `models.review`, as `cstack:show-me-your-work` describes (**Cross-model review of the trail**), with its limits in the brief. Give it the audit of the log too. In the same message, do what is left and adds no row: stop the Monitor, read what the report still needs.
 3. When it returns, write the final report with its **Attention** section. In the same message, before the report, log a row for each row the review proved wrong. Under orchestrate, also in that message, after the report, unless a failure already pushed its entry: `<orch> inbox push unit <unit> <unit state> --report <store>/report-<unit>.md`.
 
 A flag goes into the report. It does not reopen the unit. Skip the review only when the unit ended before `<store>/decisions.tsv` existed.
