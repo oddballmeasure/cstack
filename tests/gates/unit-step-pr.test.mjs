@@ -280,6 +280,8 @@ test("pr on GitHub: a draft is made ready, and only what the forge then shows co
     assert.deepEqual(route(res), [1, null, "9 PR"]);
     assert.match(res.json.failure.findings[0].detail, want);
   }
+  res = s.gh("pr", [], { finds: [[s.pull({ draft: true })]], rules: [{ match: "^pr ready 5", responses: [DOWN] }, view()] });
+  assert.deepEqual([res.json.failure.gate, ...route(res)], ["forge.mjs change ready", 1, "github", "settle"]);
   assert.equal(s.orch("unit", "get", "U1").json.pr, "", "nothing was recorded");
   res = s.gh("pr", [], { finds: [[s.pull({ draft: true })]], rules: [ready, view()] });
   assert.equal(res.code, 0, res.out + res.err);
