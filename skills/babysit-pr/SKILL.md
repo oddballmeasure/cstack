@@ -120,7 +120,7 @@ A sub-step of stage 10. It runs once per new head, after pr-wait exited 0 on tha
 
 1. Skip this step for a suite unit (`E2E` or `E2E-<name>`, track `e2e`): a reviewer may not read the hidden suite, so `cstack:e2e-plan` judges it. Log `skip: hidden suite`.
 2. List the changed paths: `git -C <worktree> diff --name-only --no-renames origin/<base>...HEAD`, so a rename lists its old path too. If every path is a doc, skip this step and log `skip: docs only`. `cstack:merge-gate` defines a doc (`docTest` in `gates/lib/repo.mjs`), and the merge gate applies the same test. Note that `docs_paths: []` means no file is a doc.
-3. If the review ledger already has a round at this HEAD, do not run another. Use that round's result.
+3. If the review ledger already has an `APPROVE` round at this HEAD, do not run another. Use that round's result. A `CHANGES` round at this HEAD does not end the loop: another round may follow on the same head, for example when every finding was declined, within `limits.review_rounds`.
 4. Otherwise run `cstack:review-loop` for one round on the PR diff, with the author model `models.code`. It keeps its ledger in `<store>/review-<unit>.tsv` and `<store>/review-<unit>-rounds.tsv`.
 5. Act on its result:
    - Approved: go to stage 11. `unit-step.mjs review` has recorded the round and added the review line to the PR body.

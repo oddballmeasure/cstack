@@ -11,24 +11,13 @@
 //   The profile-repo skill writes re-described entries without sha256, so a changed file it skipped stays changed.
 // Every file that is not same is a finding. "approved" means the profile covers every tracked file.
 // Exit 0 either way (it is a report). Exit 2 on a bad profile or bad usage.
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readlinkSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { Gate, main, parseArgs, UsageError, loadConfig, gitOut, matchesAny } from "./lib/common.mjs";
+import { fileHash } from "./lib/profile.mjs";
 
 const VENDOR = new Set(["node_modules", "vendor", "third_party", "bower_components", ".yarn"]);
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-
-function fileHash(root, rel) {
-  const p = path.join(root, rel);
-  const st = lstatSync(p, { throwIfNoEntry: false });
-  if (!st) return null;
-  const h = createHash("sha256");
-  if (st.isSymbolicLink()) h.update("link:" + readlinkSync(p));
-  else if (st.isDirectory()) h.update("dir:" + rel);
-  else h.update(readFileSync(p));
-  return h.digest("hex");
-}
 
 function readProfile(file) {
   if (!existsSync(file)) return { version: 1, files: {} };

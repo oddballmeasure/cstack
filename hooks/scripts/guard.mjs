@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// cstack PreToolUse guard. One entry point, ten rules:
+// cstack PreToolUse guard. One entry point, eleven rules:
 //   hidden-paths      no tool may target paths_hidden unless CSTACK_ROLE is e2e-author or grader
 //                     and no Bash command may list the tree without naming directories outside them
 //   off-limits        no file write to paths_off_limits, .git/, or vendor dirs
@@ -10,6 +10,9 @@
 //   no-deploy-approval no Bash command runs gates/deploy.mjs with --approved; a person runs that command
 //   no-eval-publish   every `claude plugin eval` carries --no-publish; the report would leave the machine
 //   no-subagent-background a subagent may not run Bash in the background; the command dies with the session
+//   no-subagent-unit-step a subagent may not run gates/unit-step.mjs; its steps claim, record a review, publish and merge,
+//                     which only the unit's coordinator decides. The coordinator is always a main session, so its
+//                     calls carry no agent_id. Codex children carry one too (measured)
 //   headless-foreground-agents in a headless session cstack launched (CSTACK_HEADLESS=1), Agent (Task) calls pass
 //                     run_in_background: false; a background subagent dies with the -p or exec session.
 //                     Codex's spawn_agent never reaches this hook (measured), and it is always asynchronous, so the
@@ -150,6 +153,12 @@ function block(rule, msg) {
   process.exit(2);
 }
 
+// Whether a command runs a step of unit-step.mjs, through node or as an executable. Naming the file is not a run.
+function runsUnitStep(cmd) {
+  const flat = cmd.replace(/\\\n/g, " ");
+  return /(?:\bnode(?:\.exe)?\b[^;&|\n]*|(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*[^\s;&|]*)\bunit-step\.mjs["']?\s[^;&|\n]*?["']?\b(?:start|profile|ship|pr|review|finish)\b/.test(flat);
+}
+
 function checkBash(cmd) {
   const flat = cmd.replace(/\\\n/g, " ");
   if (/\b(while|until)\b[\s\S]*\bsleep\b/.test(flat) || /\bfor\b[\s\S]*\bdo\b[\s\S]*\bsleep\b/.test(flat)) {
@@ -279,6 +288,9 @@ function main() {
   }
   if (bash && input.agent_id && ti.run_in_background === true) {
     block("no-subagent-background", "a subagent's background command is killed when the session ends, and its result never reaches it. Run it in the foreground, with a timeout up to the maximum the Bash tool states.");
+  }
+  if (bash && input.agent_id && runsUnitStep(ti.command)) {
+    block("no-subagent-unit-step", "only the unit's coordinator runs unit-step.mjs. Finish your own task and report to the coordinator.");
   }
   if (bash) checkBash(ti.command);
   checkHide(tool, ti, patched, cwd);

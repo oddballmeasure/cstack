@@ -139,13 +139,13 @@ Isolate comes before profile and intake on purpose. Every explorer and planner f
 
 ### 3 Profile
 
-Owner: `cstack:profile-repo`. When `profile.approved` is true, skip (`skip: profile current`). Otherwise spawn one explorer per entry of `profile.batches`, all in one message. Each explorer saves its own entries through `gates/record-profile.mjs`. Never copy an explorer's reply yourself. When all have returned, run:
+Owner: `cstack:profile-repo`. When `profile.approved` is true, skip (`skip: profile current`). Otherwise spawn one explorer per entry of `profile.batches`, all in one message. Each explorer saves its own entries through `gates/record-profile.mjs`. Do not retype a reply. The one exception is an explorer that reports its RECORD command was refused: save the JSON array of its reply with Write, and add that file's absolute path to the end of the command. When all have returned, run:
 
 ```bash
 <step> profile
 ```
 
-Pass: stage 4. Not approved: send the batches it returns once more. A second time is a failure, with the kind `next` names.
+Pass: stage 4. Not approved: send the batches it returns once more. A second time is a failure, with the kind `next` names. When you ran the step again only because its output was lost, that is not a second time.
 
 ### 4 Intake
 
@@ -160,8 +160,8 @@ Run it against `<repo>` (the base checkout), not `<wt>`. On resume the branch al
 Route by `classification`:
 
 - `feature`, `bug`, `chore`: stage 5.
-- `question` or `needs_human`: settle as needs a decision with the intake's question. Stop.
-- `reject`: settle as not taken with the intake's summary as the reason. Stop.
+- `question` or `needs_human`: settle as needs a decision with the intake's question. Then **Close**.
+- `reject`: settle as not taken with the intake's summary as the reason. Then **Close**.
 
 ### 5 Implement
 
@@ -223,7 +223,7 @@ Owner: `cstack:file-pr`. You write the title and the body, to `<store>/pr-body-<
 <step> pr --title '<title>'
 ```
 
-It opens the PR, or reuses the open one, records it and logs the stage. Gate: exactly one open PR exists for the branch, it is not a draft, its head is the verified SHA, and its body starts `Closes #<N>`. Skip when `<step> ship` sent you to stage 10 (`skip: PR #<n> open`). Pass: stage 10, with the Monitor command from `next`. `failure.kind` null: do what `next` says. Otherwise: failure `github`.
+It opens the PR, or reuses the open one, records it and logs the stage. Gate: the branch's PR is open, it is not a draft, its head is the verified SHA, and its body starts `Closes #<N>`. Skip when `<step> ship` sent you to stage 10 (`skip: PR #<n> open`). Pass: stage 10, with the Monitor command from `next`. `failure.kind` null: do what `next` says. Otherwise: failure `github`.
 
 ### 10 Babysit
 
@@ -253,7 +253,7 @@ Judge every finding yourself first. Write the ones that remain to `<store>/revie
 <step> review --round <n> --head <full sha the reviewer judged> --model <reviewer model> --verdict <APPROVE|CHANGES> --usage '<usage>'
 ```
 
-`--verdict` is the reviewer's own verdict, never yours. The step refuses `APPROVE` while a blocker or should is `open`, `disputed` or `needs-human`, and any head other than the PR's. It writes the rounds file, the review line of the PR body and the log row.
+`--verdict` is the reviewer's own verdict, never yours. The step refuses `APPROVE` while a blocker or should is `open`, `disputed` or `needs-human`, any head other than the PR's, and a reviewer that is the coding model. It writes the rounds file, the review line of the PR body and the log row.
 
 - Approved: stage 11.
 - Agreed blocker or should: `cstack:repair` with source `review` returns `retry REPAIR-<n>`. Go to stage 5, then 6, 7, 8 and 10.
@@ -272,7 +272,17 @@ It runs `check-merge.mjs`, with `--merge` only when `run-settings.mjs` reports a
 - `verdict` is `Merged` (send) or `Ready to merge` (stop), with `ok: true`: both stages are done.
 - `ok: false`: follow `next`. The routes are the table in `cstack:merge-gate`. Head moved: stage 6. Base moved: `<step> ship`. A verdict that needs your words (Waiting for required approval, auto-merge is on) goes to `cstack:settle`.
 
-Under orchestrate, write the final report (**Final report**, below) first, then push it: `<orch> inbox push unit <unit> <unit state> --report <store>/report-<unit>.md`.
+Once the unit has its outcome, go to **Close**.
+
+## Close
+
+Every outcome that reaches a report ends here: merged, ready to merge, waiting for approval, needs a decision, not taken, failed, or an error you can only report. The unit is not done when `finish` returns.
+
+1. In the message of the unit's last gate call (`<step> finish`, or the settle call), add `node <root>/skills/show-me-your-work/scripts/transcript.mjs`. It prints the transcript's path.
+2. When the last row is in the log, spawn the trail reviewer on `models.review`, as `cstack:show-me-your-work` describes (**Cross-model review of the trail**), with its limits in the brief. Give it the audit of the log too. In the same message, do what is left and adds no row: stop the Monitor, update the TodoWrite list, read what the report still needs.
+3. When it returns, write the final report with its **Attention** section. In the same message, before the report, log a row for each row the review proved wrong. Under orchestrate, also in that message, after the report, unless a failure already pushed its entry: `<orch> inbox push unit <unit> <unit state> --report <store>/report-<unit>.md`.
+
+A flag goes into the report. It does not reopen the unit. Skip the review only when the unit ended before `<store>/decisions.tsv` existed.
 
 ## On failure
 
@@ -281,7 +291,7 @@ At any stage with a failure kind:
 1. Settle as failed through `cstack:settle`: label `error`, comment `cstack stopped at <stage> (<kind>): <one line>`, and the inbox entry.
 2. Stop the Monitor if one runs (`TaskStop`).
 3. Keep the worktree.
-4. Log the failure row unless `<step>` did, then write the final report.
+4. Log the failure row unless `<step>` did. Then **Close**.
 
 ## Final report
 
@@ -295,5 +305,7 @@ Write it to `<store>/report-<unit>.md` and give it as your final message. Follow
 - Proof: the PR's proof line.
 - Decisions: each fork you chose for the human, from the decision log, with its evidence.
 - Follow-ups filed as `<label_prefix>:proposed` issues.
+- Doctor's warnings (`warnings` from `<step> start`), if any.
+- Attention, last: `reviewed by <model>`, then the trail reviewer's flags (**Close**).
 
 If a hard stop or a question ended the run, put the question first.

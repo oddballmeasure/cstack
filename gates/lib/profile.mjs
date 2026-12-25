@@ -1,7 +1,8 @@
 // The explorer half of stage 3: the batches unit-step.mjs cut, and the entries record-profile.mjs saved for them.
-// <store>/profile-<unit>/batches.json  {worktree, batches: [[path, ...], ...]}
+// <store>/profile-<unit>/batches.json  {worktree, batches: [[path, ...], ...], hashes: {path: hash when it was cut}}
 // <store>/profile-<unit>/batch-<n>.json  the entries of batch n, counted from 1
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const STATUSES = ["active", "legacy", "support"];
@@ -14,6 +15,18 @@ export function entryProblem(e) {
   return STATUSES.includes(e.status) ? null : `status must be ${STATUSES.join(", ")}`;
 }
 
+// The hash the profile keeps for a file (header of profile-diff.mjs), or null when it is gone.
+export function fileHash(root, rel) {
+  const p = path.join(root, rel);
+  const st = lstatSync(p, { throwIfNoEntry: false });
+  if (!st) return null;
+  const h = createHash("sha256");
+  if (st.isSymbolicLink()) h.update("link:" + readlinkSync(p));
+  else if (st.isDirectory()) h.update("dir:" + rel);
+  else h.update(readFileSync(p));
+  return h.digest("hex");
+}
+
 const batchDir = (store, unit) => path.join(store, `profile-${unit}`);
 export const batchFile = (store, unit, n) => path.join(batchDir(store, unit), `batch-${n}.json`);
 
@@ -24,15 +37,15 @@ export function replaceFile(file, text) {
 }
 
 // Start a new round of batches. The entries of the last round go: their files may have changed since.
-export function saveBatches(store, unit, worktree, batches) {
+export function saveBatches(store, unit, { root, worktree, batches }) {
   const dir = batchDir(store, unit);
   rmSync(dir, { recursive: true, force: true });
   if (!batches.length) return;
   mkdirSync(dir, { recursive: true });
-  replaceFile(path.join(dir, "batches.json"), JSON.stringify({ worktree, batches }));
+  replaceFile(path.join(dir, "batches.json"), JSON.stringify({ worktree, batches, hashes: Object.fromEntries(batches.flat().map((rel) => [rel, fileHash(root, rel)])) }));
 }
 
 export function readBatches(store, unit) {
   const file = path.join(batchDir(store, unit), "batches.json");
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { worktree: null, batches: [] };
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { worktree: null, batches: [], hashes: {} };
 }

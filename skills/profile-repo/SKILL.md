@@ -43,7 +43,7 @@ Profilable files are the tracked files (`git ls-files`), minus vendor directorie
 2. In a unit, take `profile` from `unit-step.mjs start`: it has already run the gate and cut the batches, so go to step 4. Otherwise run `node <root>/gates/profile-diff.mjs <repo> --json`. If `approved` is true, the profile is current. Stop and reuse it.
 3. Take the stale list: `new` plus `changed`, in that order. Split it into batches of 5 paths. Do nothing yet about `removed`. The hash step drops those entries.
 4. Spawn one explorer per batch. Use the plugin agent `cstack-explorer` (with the plugin prefix, see the Claude Code notes in the mode skill) when the `Agent` tool lists it. Else use `Explore`. Set `model` to `models.gather` (omit it for `inherit`). Send up to 8 spawns in one message. Build each brief from [the profiler prompt](references/profiler-prompt.md).
-5. In a unit, each explorer saves its entries itself with the RECORD command of the profiler prompt, `gates/record-profile.mjs`. The gate accepts exactly one valid entry for each file of the batch and nothing else. Never retype a reply. When every explorer has returned, run:
+5. In a unit, each explorer saves its entries itself with the RECORD command of the profiler prompt, `gates/record-profile.mjs`. The gate accepts exactly one valid entry for each file of the batch and nothing else. Do not retype a reply, except as the end of this step says. When every explorer has returned, run:
    ```sh
    node <root>/gates/unit-step.mjs profile --repo-dir <repo> --issue <N> [--run <slug> --unit <unit>]
    ```

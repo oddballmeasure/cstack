@@ -271,9 +271,9 @@ test("an agent is told a person must fix a config that does not parse", () => {
   assert.match(out.err, /Read/);
 });
 
-function runAs(root, agent_id, tool_input) {
+function runAs(root, agent_id, tool_input, payload = {}) {
   const r = spawnSync(process.execPath, [GUARD], {
-    input: JSON.stringify({ tool_name: "Bash", tool_input, cwd: root, ...(agent_id ? { agent_id } : {}) }),
+    input: JSON.stringify({ tool_name: "Bash", tool_input, cwd: root, ...(agent_id ? { agent_id } : {}), ...payload }),
     env: { ...process.env, CSTACK_ROLE: "", CSTACK_RUN: "", CSTACK_UNIT: "", CSTACK_COORDINATOR: "", CSTACK_HEADLESS: "" },
     encoding: "utf8",
   });
@@ -286,6 +286,37 @@ test("a subagent may not start a background command, because it dies when the su
   assert.equal(out.code, 2);
   assert.match(out.err, /no-subagent-background/);
   assert.match(out.err, /foreground/);
+});
+
+test("a subagent may not run a step of unit-step.mjs; the main session may, in either harness", () => {
+  const r = repo();
+  const step = (cmd) => `node /plugin/gates/unit-step.mjs ${cmd} --repo-dir /r --issue 1`;
+  const runs = [
+    ...["start", "profile", "ship", "pr --title 'x'", "review --round 1 --verdict APPROVE", "finish"].map(step),
+    "node /plugin/gates/unit-step.mjs --repo-dir /r --issue 1 review --verdict APPROVE",
+    'node "/plug in/gates/unit-step.mjs" "review" --round 1',
+    "cd /r && CSTACK_ROLE=worker node --no-warnings gates/unit-step.mjs \\\n  finish --issue 1",
+    "/plugin/gates/unit-step.mjs pr --issue 1",
+    "bash -c 'node gates/unit-step.mjs review --round 1'",
+  ];
+  for (const command of runs) {
+    for (const payload of [{}, { turn_id: "t1" }]) {
+      const out = runAs(r, "a1", { command }, payload);
+      assert.equal(out.code, 2, command);
+      assert.match(out.err, /no-subagent-unit-step/);
+      assert.equal(runAs(r, null, { command }, payload).code, 0, command);
+    }
+  }
+  for (const command of [
+    "node --test src/unit-step.test.mjs",
+    "node --check gates/unit-step.mjs",
+    "grep -n review gates/unit-step.mjs",
+    "git diff HEAD -- gates/unit-step.mjs docs/review.md",
+    "node /plugin/gates/record-verdict.mjs --store /s --unit U1",
+    "node /plugin/gates/record-profile.mjs --store /s --unit U1 --batch 1",
+  ]) {
+    assert.equal(runAs(r, "a1", { command }).code, 0, command);
+  }
 });
 
 test("a subagent may run in the foreground, and the main session may run in the background", () => {

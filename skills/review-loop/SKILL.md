@@ -114,7 +114,7 @@ node <root>/gates/unit-step.mjs review --repo-dir <repo> --issue <N> [--run <slu
 - Write the findings file first, with the Write tool, tabs between the columns. Write no file when the reviewer had no findings.
 - `--verdict` is the reviewer's verdict line, unchanged. Your own grades go in the findings file.
 - The step writes the rounds file, does section 6 and logs the round. Never write the rounds file or the review line by hand.
-- It refuses `APPROVE` while a blocker or should is `open`, `disputed` or `needs-human`, a head that is not the PR's, a severity or outcome outside the lists of section 2, and a round that is not the next one. Correct the cause. Never change a grade to get past a refusal.
+- It refuses `APPROVE` while a blocker or should is `open`, `disputed` or `needs-human`, a head that is not the PR's, a `--model` that is the coding model (`models.code`, or `models_codex.code` under Codex), a severity or outcome outside the lists of section 2, and a round that is not the next one. Correct the cause. Never change a grade to get past a refusal.
 - After a crash, run the same command again. A recorded round never changes.
 
 ## 5. Next round or stop

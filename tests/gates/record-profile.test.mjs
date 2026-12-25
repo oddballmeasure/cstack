@@ -2,13 +2,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { existsSync, gate, git, path, write } from "./helpers.mjs";
-import { describe, profileOf, started } from "./unit-step-helpers.mjs";
+import { approve, commit, existsSync, gate, git, makeRepo, path, write } from "./helpers.mjs";
+import { CI, describe, profileOf, setup, started } from "./unit-step-helpers.mjs";
 
 const recorder = (s) => (n, entries, extra = ["--json"]) => gate("record-profile.mjs", ["--store", s.store, "--unit", "U1", "--batch", String(n), "--entries", typeof entries === "string" ? entries : JSON.stringify(entries), ...extra]);
-// A new test repo has enough files for two batches.
+// A repo with enough files for two batches. They are pushed before start, so the run store is not committed with them.
 function twoBatches() {
-  const s = started();
+  const base = makeRepo({ forge: "local", ci_command: CI, required_checks: ["ci"], autonomy: "send" });
+  commit(base.root, Object.fromEntries(["a", "b", "c", "d", "e"].map((f) => [`src/${f}.js`, `${f}\n`])), "more files");
+  git(base.root, "push", "-q", "origin", "main");
+  const s = started({ base });
   const batches = s.res.json.profile.batches;
   assert.equal(batches.length, 2);
   return { ...s, batches, record: recorder(s), file: (n) => path.join(s.store, `profile-U1/batch-${n}.json`) };
@@ -44,6 +47,59 @@ test("explorers record their batches, and profile merges them with no file named
   const rows = s.rows().length;
   res = s.step("profile");
   assert.deepEqual([res.code, res.json.merged, s.rows().length], [0, 0, rows], "a second run merges and logs nothing");
+});
+
+test("a profile run again after its output was lost says so, and asks for the same batches", () => {
+  const s = twoBatches();
+  const [one, two] = s.batches;
+  assert.equal(s.record(1, one.map(describe)).code, 0);
+  assert.doesNotMatch(s.step("profile").json.next.action, /output was lost/);
+  const again = s.step("profile");
+  assert.deepEqual([again.code, again.json.merged, again.json.profile.batches], [1, 0, [two]]);
+  assert.match(again.json.next.action, /output was lost: send them now, and count no try\. Otherwise: Send profile\.batches/);
+  assert.equal(s.record(1, two.map(describe)).code, 0);
+  assert.equal(s.step("profile").code, 0);
+});
+
+test("an entry for a file that changed after its batch was cut is not used", () => {
+  const s = twoBatches();
+  s.batches.forEach((b, i) => assert.equal(s.record(i + 1, b.map(describe)).code, 0));
+  write(s.root, "src/a.js", "rewritten\n");
+  let res = s.step("profile");
+  assert.deepEqual([res.code, res.json.profile.batches], [1, [["src/a.js"]]]);
+  assert.ok(res.json.failure.findings.some((f) => f.check === "src/a.js" && /changed after its batch was cut/.test(f.detail)));
+  assert.match(res.json.next.action, /kind setup/);
+  assert.equal(profileOf(s).files["src/a.js"], undefined);
+  assert.equal(s.record(1, [describe("src/a.js")]).code, 0);
+  res = s.step("profile");
+  assert.equal(res.code, 0, res.out + res.err);
+});
+
+test("under orchestrate, entries, the PR and the review round belong to the named unit", () => {
+  const s = setup({ slug: "prog" });
+  s.orch("init");
+  s.orch("unit", "add", "U2", "--track", "core", "--issue", "1", "--state", "ready");
+  const step = (cmd, args = []) => s.step(cmd, ["--run", "prog", "--unit", "U2", ...args]);
+  const unit = () => s.orch("unit", "get", "U2").json;
+  const { batches } = step("start").json.profile;
+  batches.forEach((b, i) => assert.equal(gate("record-profile.mjs", ["--store", s.store, "--unit", "U2", "--batch", String(i + 1), "--entries", JSON.stringify(b.map(describe))]).code, 0));
+  let res = step("profile");
+  assert.equal(res.code, 0, res.out + res.err);
+  const wt = res.json.names.worktree;
+  const head = commit(wt, { "src/sub.js": "1\n" }, "Add subtract\n\nCstack-Unit: U2\nCstack-Ticket: T1\nRefs: #1");
+  approve(s.store, "U2", head);
+  res = step("ship");
+  assert.equal(res.code, 0, res.out + res.err);
+  assert.equal(res.json.pr_text.body_file, path.join(s.store, "pr-body-U2.md"));
+  write(s.store, "pr-body-U2.md", `Closes #1\n\nProof: tests green\n\n${res.json.pr_text.footer}\n`);
+  res = step("pr", ["--title", "Let callers subtract"]);
+  assert.equal(res.code, 0, res.out + res.err);
+  assert.deepEqual([unit().pr, unit().state], [String(res.json.change.id), "pr-open"]);
+  res = step("review", ["--round", "1", "--head", head, "--model", "sonnet", "--verdict", "APPROVE"]);
+  assert.equal(res.code, 0, res.out + res.err);
+  assert.match(readFileSync(path.join(s.store, "review-U2-rounds.tsv"), "utf8"), new RegExp(`\\n1\\t${head}\\tsonnet\\tAPPROVE\\t`));
+  assert.ok(s.rows().filter((r) => ["9 PR", "10b Review"].includes(r[0])).every((r) => r[1].startsWith("U2: ")));
+  assert.ok(!existsSync(path.join(s.root, ".cstack/runs/issue-1")), "no standalone store is made");
 });
 
 test("a start after a crash cuts new batches and drops entries recorded for old content", () => {

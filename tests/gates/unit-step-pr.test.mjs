@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { approve, commit, git, makeRepo, path, ROOT, write } from "./helpers.mjs";
+import { codeModel } from "../../gates/lib/harness.mjs";
 import { BRANCH, setup, TRAILERS, unitDir, verified } from "./unit-step-helpers.mjs";
 
 const FOOTER = readFileSync(path.join(ROOT, "templates/footer.md"), "utf8").trim();
@@ -185,6 +186,32 @@ test("review never turns findings into an approval", () => {
   assert.equal(s.body().trim(), body().trim());
 });
 
+test("a CHANGES round after an approval at the same head takes the approval back", () => {
+  const s = filed();
+  assert.equal(s.review(1, "APPROVE").code, 0);
+  s.findings(["S1", "blocker", "open"]);
+  const res = s.review(2, "CHANGES");
+  assert.deepEqual([res.code, res.json.next.stage, res.json.review], [1, "5 Implement", { round: 2, verdict: "CHANGES", open: ["S1"], file: path.join(s.store, "review-U1-rounds.tsv") }]);
+  assert.deepEqual(s.ledger().trim().split("\n").slice(1).map((l) => l.split("\t")[3]), ["APPROVE", "CHANGES"]);
+  assert.doesNotMatch(s.body(), /Reviewed with/);
+  assert.deepEqual(route(s.step("finish")), [1, null, "10b Review"]);
+});
+
+test("the model that wrote the code cannot review it", () => {
+  const s = filed({ cfg: { models_codex: { code: "gpt-6-astra" } } });
+  const as = (model, env) => s.step("review", ["--round", "1", "--head", s.head, "--model", model, "--verdict", "APPROVE"], { CSTACK_HARNESS: "claude", ...env });
+  const codex = { CSTACK_HARNESS: "codex" };
+  for (const [model, env] of [["opus", {}], ["Opus", {}], ["claude-opus-5-6", {}], ["gpt-6-astra", codex]]) {
+    const res = as(model, env);
+    assert.deepEqual(route(res), [1, null, "10b Review"], model);
+    assert.match(res.json.failure.findings[0].detail, /is the coding model/);
+  }
+  assert.equal(s.ledger(), null);
+  assert.equal(as("opus", codex).code, 0, "only the model of this harness counts");
+
+  assert.equal(codeModel({ harness: "codex", models_codex: { code: "inherit" } }), "inherit");
+});
+
 test("a new round never starts above a rounds file it cannot read", () => {
   const s = filed();
   write(s.store, "review-U1-rounds.tsv", "x\tnot a round\n");
@@ -243,19 +270,57 @@ const DOWN = { code: 1, stderr: "HTTP 502" };
 
 test("pr on GitHub: a draft is made ready, and only what the forge then shows counts", () => {
   const s = onGitHub();
-  const draft = [s.pull({ draft: true })];
-  let res = s.gh("pr", [], { finds: [draft, draft], rules: [{ match: "^pr ready 5", responses: [{}] }] });
+  const ready = { match: "^pr ready 5", responses: [{}] };
+  const view = (o = {}) => VIEW({ headRefOid: s.head, ...o });
+  let res = s.gh("pr", [], { finds: [[s.pull({ draft: true })]], rules: [ready, view({ isDraft: true })] });
   assert.deepEqual(route(res), [1, null, "9 PR"]);
   assert.match(res.json.failure.findings[0].detail, /draft/);
-  for (const [shown, want] of [[[], /^0 open PRs/], [[s.pull(), s.pull({ number: 6 })], /^2 open PRs/], [[s.pull({ head: { ref: BRANCH, sha: "c".repeat(40), repo: null } })], /its head is cccccccccccc/], [[s.pull({ body: null })], /does not start with/]]) {
-    res = s.gh("pr", [], { finds: [[s.pull()], shown] });
+  for (const [shown, want] of [[{ state: "CLOSED" }, /it is closed/], [{ headRefOid: "c".repeat(40) }, /its head is cccccccccccc/], [{ body: "" }, /does not start with/]]) {
+    res = s.gh("pr", [], { finds: [[s.pull()]], rules: [view(shown)] });
     assert.deepEqual(route(res), [1, null, "9 PR"]);
     assert.match(res.json.failure.findings[0].detail, want);
   }
   assert.equal(s.orch("unit", "get", "U1").json.pr, "", "nothing was recorded");
-  res = s.gh("pr", [], { finds: [draft, [s.pull()]], rules: [{ match: "^pr ready 5", responses: [{}] }] });
+  res = s.gh("pr", [], { finds: [[s.pull({ draft: true })]], rules: [ready, view()] });
   assert.equal(res.code, 0, res.out + res.err);
   assert.doesNotMatch(res.log, /pr (create|edit)/);
+});
+
+test("pr on GitHub: a list that does not show the new PR yet costs nothing", () => {
+  const s = onGitHub();
+  const create = { match: "^pr create", responses: [{ stdout: "https://github.com/o/r/pull/5\n" }] };
+  const view = VIEW({ headRefOid: s.head });
+  let res = s.gh("pr", TITLE, { rules: [create, { match: "^pr view 5", responses: [DOWN] }] });
+  assert.deepEqual([res.json.failure.gate, ...route(res)], ["forge.mjs change view", 1, null, "9 PR"]);
+  const { pr, state } = s.orch("unit", "get", "U1").json;
+  assert.deepEqual([pr, state], ["5", "pr-open"], "recorded as soon as it was opened");
+  // The list is still empty. The repeat goes by the recorded id, and so does ship.
+  res = s.gh("pr", TITLE, { rules: [view] });
+  assert.deepEqual([res.code, res.json.change.id], [0, 5], res.out + res.err);
+  assert.doesNotMatch(res.log, /pr (create|edit)/);
+  assert.equal(s.gh("ship", [], { rules: [view] }).json.next.stage, "10 Babysit");
+
+  const t = onGitHub();
+  res = t.gh("pr", TITLE, { rules: [create, VIEW({ headRefOid: t.head })] });
+  assert.deepEqual([res.code, res.json.change.id], [0, 5], "no second look at the list");
+});
+
+test("pr on GitHub: a PR that a crash left unrecorded and the list does not show is found by the refusal", () => {
+  const s = onGitHub();
+  const exists = (url) => ({ match: "^pr create", responses: [{ code: 1, stderr: `a pull request for branch "${BRANCH}" into branch "main" already exists:${url}\n` }] });
+  const url = "\nhttps://github.com/o/r/pull/5";
+  let res = s.gh("pr", TITLE, { rules: [exists("")] });
+  assert.deepEqual([res.json.failure.gate, ...route(res)], ["forge.mjs change create", 1, null, "9 PR"]);
+  for (const other of [{ headRefName: "someone-else" }, { baseRefName: "release" }]) {
+    res = s.gh("pr", TITLE, { rules: [exists(url), VIEW({ headRefOid: s.head, body: "x", ...other })] });
+    assert.deepEqual(route(res), [1, "github", "settle"]);
+    assert.match(res.json.failure.findings[0].detail, /not this unit's/);
+    assert.doesNotMatch(res.log, /pr edit/);
+  }
+  assert.equal(s.orch("unit", "get", "U1").json.pr, "");
+  res = s.gh("pr", TITLE, { rules: [exists(url), VIEW({ headRefOid: s.head })] });
+  assert.equal(res.code, 0, res.out + res.err);
+  assert.equal(s.orch("unit", "get", "U1").json.pr, "5");
 });
 
 test("ship on GitHub lists recent titles, and does without them when the forge will not", () => {

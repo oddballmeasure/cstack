@@ -23,7 +23,7 @@ Inside `cstack:unit`, `gates/unit-step.mjs` does the mechanical part. `ship` alr
 node <root>/gates/unit-step.mjs pr --repo-dir <repo> --issue <N> [--run <slug> --unit <unit>] --title '<title>'
 ```
 
-It refuses a head that the ledger does not approve or that `ship` did not publish. It checks the first line, the proof line and the footer of `<store>/pr-body-<unit>.md`, opens the PR or reuses the open one, applies the gate of step 5, records the PR and logs the stage. A reused PR whose body already starts with `Closes #<N>` keeps its body. Keep apostrophes out of the title. You can write the body file and run this command in one message, the file first.
+It refuses a head that the ledger does not approve or that `ship` did not publish. It checks the first line, the proof line and the footer of `<store>/pr-body-<unit>.md`, opens the PR or reuses the open one, applies the gate of step 5, records the PR and logs the stage. A repeat finds the PR it opened, also while the forge's list lags. A reused PR whose body already starts with `Closes #<N>` keeps its body. Keep apostrophes out of the title. You can write the body file and run this command in one message, the file first.
 
 Steps 1, 4 and 5 are for a takeover with no issue, for one in the person's own worktree, and for a new PR that a person asked for after they closed the old one.
 

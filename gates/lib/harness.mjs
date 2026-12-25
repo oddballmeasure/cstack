@@ -28,6 +28,13 @@ export function codexModel(config, role) {
   return m === "inherit" ? null : m;
 }
 
+// The model role `code` names in the harness this session runs in; "inherit" when it follows the session.
+export const codeModel = (config) => (pickHarness(config) === "codex" ? codexModel(config, "code") ?? "inherit" : config.models.code);
+
+// Whether two names are one model. A Claude alias and a full id of its family (opus, claude-opus-5-6) count as one.
+const modelKey = (name) => name.toLowerCase().replace(/^(?:claude-)?(opus|sonnet|haiku|fable)\b.*$/, "$1");
+export const sameModel = (a, b) => modelKey(a) === modelKey(b);
+
 // Variables a session must not inherit, so it bills the subscription and nothing else.
 export const BILLING_VARS = { claude: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"], codex: ["OPENAI_API_KEY", "CODEX_API_KEY"] };
 

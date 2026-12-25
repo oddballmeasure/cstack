@@ -54,6 +54,8 @@ Each stage names the skill that owns it, the gate that decides it, and where it 
 | 11 | Merge gate | `cstack:merge-gate` | `check-merge.mjs` (`--merge` merges only under the run's effective autonomy `send`, from config and `<store>/run.json`; also requires a review-loop APPROVE round at HEAD and no open blocker or should, unless the local diff from the merge base (renames split) is docs-only (config `docs_paths` when set), or a suite unit, `E2E` or `E2E-<name>` on track `e2e`, touches only the merge base's `paths_hidden` and the config's `e2e_command`) | 12 | head moved → 6, base moved → 7, else failure `pr_violation` |
 | 12 | Settle | `cstack:settle` | `gates/settle.mjs` | done | |
 
+Every outcome, failures included, closes with the cross-model review of the decision log (`cstack:show-me-your-work`) before the final report. The report carries its Attention section.
+
 After any new commit, the old verdict is void. Stage 6 must run again before 8.
 
 Isolate runs before profile and intake, so explorers and planners read code only in the sparse worktree, where the hidden suite is not on disk.
@@ -67,7 +69,7 @@ Isolate runs before profile and intake, so explorers and planners read code only
 | `start` | resume check, 0, 1, 2, the check of 3 | the PR already merged, the issue was reopened after that, the branch is someone else's, the worktree is in a rebase or off its branch, a gate fails, or the profile check is done |
 | `profile` | the merge of the recorded entries, the hashes and the gate of 3 | the profile is not complete |
 | `ship` | 7, 8, the search for an open PR | the ledger does not approve HEAD, the sync made a new HEAD or conflicts, or publish fails |
-| `pr` | 9, with the title and body the coordinator wrote | the ledger does not approve HEAD, HEAD is not published, the body lacks a required line, a person closed the recorded PR, or the forge does not then show one open PR at the verified head |
+| `pr` | 9, with the title and body the coordinator wrote | the ledger does not approve HEAD, HEAD is not published, the body lacks a required line, a person closed the recorded PR, or the forge does not then show that PR open at the verified head |
 | `review` | the record of one 10b round the coordinator has judged | the head is not the PR's, the round is not the next one, or the verdict is `APPROVE` while a blocker or should is open, disputed or needs-human |
 | `finish` | 11, 12 (outcomes merged and merge-ready) | the merge gate does not pass, or auto-merge is on under `stop` |
 
