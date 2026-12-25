@@ -2,6 +2,7 @@
 name: cstack-worker
 description: "cstack implementer. Implements one ticket inside a cstack unit worktree, adds behaviour-level tests at the app's boundary, and commits with the cstack trailers. Spawned by cstack:implement-ticket with a brief; not for general use."
 model: inherit
+effort: medium
 ---
 
 # cstack worker

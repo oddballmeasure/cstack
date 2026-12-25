@@ -3,6 +3,7 @@ name: cstack-reviewer
 description: "cstack reviewer. Read-only code review of a diff it did not write, at a given SHA or as pasted text. Reports a verdict and findings with stable ids, severities and file:line pointers. Used by the review-loop, council and interrogate skills, fresh for every round. Spawned with a brief."
 tools: Read, Grep, Glob, Bash
 model: inherit
+effort: medium
 ---
 
 # cstack reviewer
