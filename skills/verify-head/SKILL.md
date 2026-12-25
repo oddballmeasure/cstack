@@ -57,6 +57,7 @@ Lanes: <ids or none>.
 CONTEXT
 Intake: <store>/intake-<unit>.json
 Earlier feedback (what was already found and fixed): <store>/feedback-<unit>.md
+Tests: <`<test_command>` passed at tree <tree>, run by the check-commit gate> or <no gate result>
 Verdict format: the header of <plugin root>/gates/check-verdict.mjs
 Tracked files, without hidden paths: jq -r '.files | keys[]' <repo>/.cstack/profile.json
 
@@ -67,9 +68,10 @@ head_sha is <sha>. Every requirement id above is assessed.
 findings lists only unresolved problems that block approval, each specific enough to fix.
 
 VERIFY
-Run the tests yourself: node <plugin root>/gates/run-tests.mjs <worktree>. It runs config test_command there.
+<With a gate result:> Do not run the full suite again. Where you doubt something, run a single test or file: node <plugin root>/gates/run-tests.mjs <worktree> -- <test arguments>
+<With no gate result:> Run the full suite: node <plugin root>/gates/run-tests.mjs <worktree>
 If lanes are given: node <plugin root>/gates/run-e2e.mjs <worktree> --sha <sha> --lanes <ids>
-The coordinator then runs check-verdict.mjs on your file. It reruns the tests and rejects on any failure.
+The coordinator then runs check-verdict.mjs on your file. It rejects unless the full suite passes at <sha>.
 
 FORBIDDEN
 Hidden paths (never read or list): <paths_hidden>.
@@ -79,6 +81,8 @@ REPORT
 The verdict path, the approve-or-reject call, and one line per finding.
 Each refused command, word for word. A refused command is never a finding.
 ```
+
+Fill the `Tests` line from your own `check-commit.mjs` run in this session, only if it was approved and its `head` is `<sha>`. Otherwise write `no gate result`. A worker's report is not a gate result.
 
 ### 4. Check the verifier left the tree alone
 
@@ -103,7 +107,7 @@ With `--store` and `--unit`, the gate writes the ledger row itself, keyed by (un
 - Exit 1. The verdict is `rejected`.
 - Exit 2 (the file is missing or does not parse). The gate records nothing. Spawn one fresh verifier with the gate's error in the brief. A second exit 2 is `verifier-failed`, and the unit stops with failure `invalid_output`.
   - When the first verifier reported refused commands, or that Bash is denied, add one CONTEXT line per command to the fresh brief: `Refused earlier: <command>. Use <form>.` or `Refused earlier: <command>. Leave it out.` Take the form from **Refused shapes** in the [harness notes](../cstack/references/claude-code-notes.md).
-  - The failure is `setup` instead of `invalid_output` only when a command the verdict cannot do without, such as `run-tests.mjs`, was refused to both verifiers. Name that command.
+  - The failure is `setup` instead of `invalid_output` only when a command the verdict cannot do without, such as `run-e2e.mjs` for given lanes, or `run-tests.mjs` with no gate result, was refused to both verifiers. Name that command.
 
 Run the gate as its own Bash call. Read its result before the next command. Never chain it with a ledger write or a publish.
 
