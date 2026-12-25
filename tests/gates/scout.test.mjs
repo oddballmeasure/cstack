@@ -209,6 +209,11 @@ test("repro: no change, a non-test change, a red base, a passing test, an unname
   const red = reproRepo({ broken: true });
   write(red.root, "tests/unit/a.sh", "exit 1\n");
   assert.match(repro(red).json.findings[0].detail, /fails on the base branch, so no new test/);
+  const forged = reproRepo({ broken: true });
+  const tree = git(forged.root, "rev-parse", "HEAD^{tree}");
+  write(forged.root, `.git/cstack-test-cache/${tree}.json`, JSON.stringify({ tree, ok: true }));
+  write(forged.root, "tests/unit/a.sh", "exit 1\n");
+  assert.match(repro(forged).json.findings[0].detail, /fails on the base branch/, "a stored pass is not used");
   const pass = reproRepo();
   write(pass.root, "tests/unit/a.sh", "exit 0\n");
   const p = repro(pass);

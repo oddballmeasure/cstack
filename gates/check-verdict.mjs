@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Gate on a verifier's assessment. The model argues; this decides (Cardinal verifier rules).
 // Usage: check-verdict.mjs <worktree> --verdict <file.json> --base <ref> --requirements R1,R2 [--lanes E1.1,E2.1]
-//        [--store <dir> --unit <id>] [--json]
+//        [--store <dir> --unit <id>] [--tests-proof <sha256>] [--json]
 // verdict.json: {"unit":"U1","head_sha":"<sha>","requirements":[{"id":"R1","delivered":true,"evidence":"..."}],"findings":["..."]}
+// --tests-proof: the tests_proof that check-commit.mjs printed. It lets the gate reuse that pass at the same tree and
+// test_command. Without it, or when it does not hold, the gate runs the tests.
 // Approved only when every check passes. With --store and --unit the gate records its own result in the ledger,
 // keyed by (unit, HEAD): approved or rejected. Without them nothing is recorded, so publish.mjs refuses the head.
 // `orch ledger record` refuses a passing verdict for such a unit, so an approval row can only come from here.
@@ -17,11 +19,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const list = (s) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : []);
 
 await main(async (argv) => {
-  const args = parseArgs(argv, { flags: ["json"], options: ["verdict", "base", "requirements", "lanes", "store", "unit"] });
+  const args = parseArgs(argv, { flags: ["json"], options: ["verdict", "base", "requirements", "lanes", "store", "unit", "tests-proof"] });
   const [wt] = args._;
   if (!wt || !args.verdict || !args.base || !args.requirements) {
     throw new UsageError(
-      "usage: check-verdict.mjs <worktree> --verdict <file> --base <ref> --requirements R1,R2 [--lanes E1.1] [--store <dir> --unit <id>]\n" +
+      "usage: check-verdict.mjs <worktree> --verdict <file> --base <ref> --requirements R1,R2 [--lanes E1.1] [--store <dir> --unit <id>] [--tests-proof <sha256>]\n" +
         "--store and --unit record the result in the ledger; without them nothing is recorded, so publish.mjs refuses this head",
     );
   }
@@ -65,8 +67,8 @@ await main(async (argv) => {
   const bad = pathViolations(files, config);
   gate.check(!bad.length, "paths", "no hidden or off-limits paths changed", bad.join("; "));
 
-  const t = runTests(wt, config);
-  gate.check(t.ok, "tests at head", `test_command passed${t.cached ? " (cached)" : ""}`, `test_command ${t.timedOut ? "timed out" : `exited ${t.code}`}:\n${t.tail}`);
+  const t = runTests(wt, config, { proof: args["tests-proof"] });
+  gate.check(t.ok, "tests at head", `test_command passed${t.note}`, `test_command ${t.timedOut ? "timed out" : `exited ${t.code}`}${t.note}:\n${t.tail}`);
 
   const lanes = list(args.lanes);
   if (lanes.length) {
