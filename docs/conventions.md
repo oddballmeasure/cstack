@@ -23,6 +23,14 @@ Every skill, agent, hook and script in this repo follows these rules. The L0 lin
 - Relative markdown links must resolve. **[lint]**
 - A skill's own references are linked as `references/<file>.md`.
 
+- A skill that keeps an audit trail names `cstack:show-me-your-work` and does not restate the log's columns.
+
+## Hooks
+
+- A hook matches parsed `tool_input` fields, not the raw input text: `file_path` and `path` for Read, Edit, Write, Grep and Glob, and `command` for Bash. In a `PreToolUse` hook, exit code 2 blocks the call. The payload carries `agent_id` for subagent calls.
+- A hook does not match Agent or Skill input against paths, because a brief that only mentions a path is not an access. The guard reads only the Agent call's `run_in_background`.
+- The guard's Bash check is heuristic, so hidden suites also need filesystem isolation.
+
 ## Adapted material
 
 - A file adapted from pstack or tstack carries an attribution comment right after the frontmatter:

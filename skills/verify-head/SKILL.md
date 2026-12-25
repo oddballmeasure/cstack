@@ -8,7 +8,7 @@ description: "Use when a cstack unit passed check-commit and needs an independen
 
 # Verify the head
 
-The unit coordinator runs this skill at stage 6 of [the unit flow](../../docs/unit-flow.md). A verifier that never wrote the code checks the real artifact at one exact commit. The `check-verdict.mjs` gate decides. The ledger records what the gate decided, never what the verifier said.
+This is stage 6 of [the unit flow](../../docs/unit-flow.md). A verifier that never wrote the code checks the real artifact at one exact commit. The `check-verdict.mjs` gate decides. The ledger records what the gate decided, never what the verifier said.
 
 ## Inputs
 
@@ -87,7 +87,7 @@ After it finishes:
 - HEAD still equals `sha`. If not, the run is broken. Discard the verdict and start this skill again from step 1, once. A second move is failure `verification`.
 - `git -C <worktree> status --porcelain` prints nothing. If it prints anything, the verifier edited files. Discard the verdict, record `verifier-failed`, and spawn a fresh verifier once.
 - A verifier that has finished is not waiting on anything, whatever its report says. If it left no verdict, go to step 5, whose gate reports the missing file.
-- The verdict file exists and carries `by`, which `record-verdict.mjs` adds. Never write, copy or edit a verdict file yourself, even to save a verdict the verifier reported in its reply: a verdict on disk must come from the verifier through the gate (cstack#41).
+- The verdict file exists and carries `by`, which `record-verdict.mjs` adds. Never write, copy or edit a verdict file yourself, even to save a verdict the verifier reported in its reply: a verdict on disk must come from the verifier through the gate.
 
 ### 5. Gate the verdict
 

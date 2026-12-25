@@ -116,4 +116,3 @@ On any other result, the stage fails with kind `github`. Return to `cstack:unit`
 
 - Do not post a follow-up PR comment. The body carries everything.
 - Do not request reviewers, add labels or enable auto-merge here.
-- Babysitting is the next stage, `cstack:babysit-pr`. Only the unit coordinator runs it.

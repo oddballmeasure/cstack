@@ -24,7 +24,7 @@ These rounds are separate from the review-thread rounds that `cstack:babysit-pr`
 
 ## The reviewer
 
-The reviewer is the plugin's `cstack-reviewer` agent, spawned with the `Agent` tool. Claude Code lists it with the plugin prefix. Every round gets a fresh agent, so it reviews with fresh context. Never reuse a live reviewer.
+The reviewer is the plugin's `cstack-reviewer` agent, spawned with the `Agent` tool. Claude Code lists it with the plugin prefix. Every round gets a fresh agent. Never reuse a live reviewer.
 
 Pick its `model`:
 
@@ -130,7 +130,7 @@ Stop when one of these holds:
 
 - **Approved.** The reviewer said APPROVE on the current diff, no blocker or should is open, and you have no concern of your own.
 - **Disputed.** A finding is still open after two replies. Set it to `needs-human`.
-- **Budget end.** The rounds are spent and a blocker or should is open. Budget end is not approval.
+- **Budget end.** The rounds are spent and a blocker or should is open.
 - **Nothing to fix here.** Review only, or a pasted diff, and blockers or shoulds are open. The verdict is `changes requested`, not approved.
 
 For a dispute or a budget end, show both sides in 2 or 3 lines each. The human decides. Inside a unit, settle as needs a decision through `cstack:settle`, with both sides in the comment.

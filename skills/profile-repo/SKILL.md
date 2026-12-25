@@ -9,8 +9,6 @@ description: "Use when a cstack unit or plan needs the repo profile (unit stage 
 
 The profile tells later stages which file owns which behaviour. `cstack:intake` picks `target_files` from it. Hashes come from a script, never from a model.
 
-This skill works in bounded batches, writes one entry per path, and re-profiles only files whose content changed.
-
 ## The profile
 
 The file is `<repo root>/.cstack/profile.json`. It is local state. Do not commit it. The repo's `.gitignore` must cover it. Setup owns that line. If `git check-ignore -q .cstack/profile.json` fails, say so in your report and change nothing.
