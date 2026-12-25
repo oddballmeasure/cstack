@@ -103,7 +103,19 @@ Then apply the agreed fixes:
 - **Outside a run, when the human asked for fixes.** You are the author's agent. Make the smallest fix yourself, re-run the checks, and run `git diff --shortstat <base>`. If review grew the diff, cut first.
 - **Review only, or a pasted diff.** Change nothing. Give the fix per finding in the report.
 
-Update the ledger after every answer.
+Update the findings file after every answer.
+
+**Inside a unit**, record the round once every finding has its answer:
+
+```bash
+node <root>/gates/unit-step.mjs review --repo-dir <repo> --issue <N> [--run <slug> --unit <unit>] --round <n> --head <full sha> --model <reviewer model> --verdict <APPROVE|CHANGES> --usage '<usage>'
+```
+
+- Write the findings file first, with the Write tool, tabs between the columns. Write no file when the reviewer had no findings.
+- `--verdict` is the reviewer's verdict line, unchanged. Your own grades go in the findings file.
+- The step writes the rounds file, does section 6 and logs the round. Never write the rounds file or the review line by hand.
+- It refuses `APPROVE` while a blocker or should is `open`, `disputed` or `needs-human`, a head that is not the PR's, a `--model` that is the coding model (`models.code`, or `models_codex.code` under Codex), a severity or outcome outside the lists of section 2, and a round that is not the next one. Correct the cause. Never change a grade to get past a refusal.
+- After a crash, run the same command again. A recorded round never changes.
 
 ## 5. Next round or stop
 
@@ -120,7 +132,7 @@ For a dispute or a budget end, show both sides in 2 or 3 lines each. The human d
 
 ## 6. Mark the PR
 
-Only when the loop is approved, add this line to the PR body, directly above the `Created with <model> in cstack.` line and below any Council review table (the order is in `cstack:file-pr`):
+Inside a unit, `unit-step.mjs review` did this. Otherwise, only when the loop is approved, add this line to the PR body, directly above the `Created with <model> in cstack.` line and below any Council review table (the order is in `cstack:file-pr`):
 
 ```
 Reviewed with review-loop: <N> rounds with <model>. Verdict: approved

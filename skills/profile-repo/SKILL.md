@@ -40,11 +40,17 @@ Profilable files are the tracked files (`git ls-files`), minus vendor directorie
 `<root>` is the plugin root (two directories up from this skill's base directory). `<repo>` is the repo root, absolute. `<wt>` is the unit worktree when a unit calls this skill. Explorers read files only from `<wt>`, where the hidden suite is not on disk. Pass `<wt>` paths in their briefs. Without a unit, use `<repo>` and remind each explorer that paths_hidden are off limits.
 
 1. Read the [cstack mode skill](../cstack/SKILL.md). Read config `models.gather` and `paths_hidden` with `jq`.
-2. Run `node <root>/gates/profile-diff.mjs <repo> --json`. If `approved` is true, the profile is current. Stop and reuse it.
-3. Take the stale list: `new` plus `changed`, in that order. Split it into batches of 5 paths. Do nothing yet about `removed`. Step 6 drops those entries.
+2. In a unit, take `profile` from `unit-step.mjs start`: it has already run the gate and cut the batches, so go to step 4. Otherwise run `node <root>/gates/profile-diff.mjs <repo> --json`. If `approved` is true, the profile is current. Stop and reuse it.
+3. Take the stale list: `new` plus `changed`, in that order. Split it into batches of 5 paths. Do nothing yet about `removed`. The hash step drops those entries.
 4. Spawn one explorer per batch. Use the plugin agent `cstack-explorer` (with the plugin prefix, see the Claude Code notes in the mode skill) when the `Agent` tool lists it. Else use `Explore`. Set `model` to `models.gather` (omit it for `inherit`). Send up to 8 spawns in one message. Build each brief from [the profiler prompt](references/profiler-prompt.md).
-5. Check each reply. It must be a JSON array with exactly one entry per listed path, no other paths, a non-empty `summary`, a `capabilities` array, and a valid `status`. On a bad reply, send that batch once more to a fresh explorer. Add the rejected reply's problem paths and the reason to its brief. A second bad reply for the same batch is failure `invalid_output`.
-6. Merge the entries into the profile **without** a `sha256` key. Replace each whole entry, so an old hash cannot survive. Write the replies to `/tmp/cstack-profile-<slug>/chunk.json` as one array, where `<slug>` is the run slug. Use literal absolute paths and one command per call. A headless worker is refused jq's file-reading flags, so pass both files as arguments with `-s`. If the profile does not exist yet, create it first:
+5. In a unit, each explorer saves its entries itself with the RECORD command of the profiler prompt, `gates/record-profile.mjs`. The gate accepts exactly one valid entry for each file of the batch and nothing else. Do not retype a reply, except as the end of this step says. When every explorer has returned, run:
+   ```sh
+   node <root>/gates/unit-step.mjs profile --repo-dir <repo> --issue <N> [--run <slug> --unit <unit>]
+   ```
+   It reads the recorded entries, checks every entry again, drops any `sha256`, merges the good ones, writes the hashes and runs the gate again. `ok: true`: the stage-3 gate passed. Otherwise send the `profile.batches` it returns to fresh explorers once, with `failure.findings` in the brief, and run it again. The batches are numbered from 1 again. A second failure has the kind `next` names. Skip steps 6 to 9.
+   When an explorer could not record (a file name with an apostrophe, a refused call), save the JSON array of its reply with the Write tool and add that file's path to the end of the command.
+6. Without a unit, check each reply yourself. It must be a JSON array with exactly one entry per listed path, no other paths, a non-empty `summary`, a `capabilities` array, and a valid `status`. On a bad reply, send that batch once more to a fresh explorer. Add the rejected reply's problem paths and the reason to its brief. A second bad reply for the same batch is failure `invalid_output`.
+7. Merge the entries into the profile **without** a `sha256` key. Replace each whole entry, so an old hash cannot survive. Write the replies to `/tmp/cstack-profile-<slug>/chunk.json` as one array, where `<slug>` is the run slug. Use literal absolute paths and one command per call. A headless worker is refused jq's file-reading flags, so pass both files as arguments with `-s`. If the profile does not exist yet, create it first:
    ```sh
    printf '{"version":1,"files":{}}' > <repo>/.cstack/profile.json
    ```
@@ -53,8 +59,8 @@ Profilable files are the tracked files (`git ls-files`), minus vendor directorie
    jq -s '.[0].files += (.[1] | map({key: .path, value: (del(.path, .sha256))}) | from_entries) | .[0]' <repo>/.cstack/profile.json /tmp/cstack-profile-<slug>/chunk.json > /tmp/cstack-profile-<slug>/profile.tmp
    mv /tmp/cstack-profile-<slug>/profile.tmp <repo>/.cstack/profile.json
    ```
-7. Run `node <root>/gates/profile-diff.mjs <repo> --write-hashes --json`. It drops removed entries and hashes the entries you just wrote. Hashes already present stay as they are, so a changed file you skipped stays `changed`.
-8. Read `approved`. True means the stage-3 gate passed. If it is false, a file changed while you profiled it, or a batch was lost. Repeat from step 2 once for the remaining stale files. A second false is failure `setup`.
+8. Run `node <root>/gates/profile-diff.mjs <repo> --write-hashes --json`. It drops removed entries and hashes the entries you just wrote. Hashes already present stay as they are, so a changed file you skipped stays `changed`.
+9. Read `approved`. True means the stage-3 gate passed. If it is false, a file changed while you profiled it, or a batch was lost. Repeat from step 2 once for the remaining stale files. A second false is failure `setup`.
 
 Do not edit any repo file other than the profile. Run `git status --porcelain` after the explorers return. A change to a tracked file is a finding. Report it.
 

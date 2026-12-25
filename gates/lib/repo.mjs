@@ -1,7 +1,7 @@
 // Repo-state helpers shared by check-commit, check-verdict and check-merge.
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import { run, gitOut, matchesAny } from "./common.mjs";
+import { run, git, gitOut, matchesAny } from "./common.mjs";
 
 // Renames split into a delete and an add, so a file moved out of src/ still shows its old path. -z: paths come
 // NUL-separated and unquoted, so a name with a tab, newline or non-ASCII byte is listed as it is.
@@ -54,4 +54,45 @@ export function runTests(wt, config, { useCache = true } = {}) {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(result));
   return { ...result, cached: false };
+}
+
+// Where a branch is checked out in any worktree of the repo, the main checkout included, or null. A registered
+// worktree whose directory is gone does not count.
+export function worktreeOf(root, branch) {
+  const entries = gitOut(root, ["worktree", "list", "--porcelain"]).split("\n\n").map((e) => e.split("\n"));
+  const hit = entries.find((l) => l.includes(`branch refs/heads/${branch}`));
+  const dir = hit && path.resolve(hit[0].slice("worktree ".length));
+  return dir && existsSync(dir) ? dir : null;
+}
+
+// git lists a worktree in the middle of a rebase, or on a detached HEAD, without its branch, so worktreeOf misses it.
+// Finds a worktree that is rebasing `branch`, or whatever else is checked out at `dir`, as {dir, state}, or null.
+export function worktreeOff(root, branch, dir) {
+  for (const entry of gitOut(root, ["worktree", "list", "--porcelain"]).split("\n\n")) {
+    const lines = entry.split("\n");
+    const at = path.resolve(lines[0].slice("worktree ".length));
+    if (!existsSync(at)) continue;
+    const gitDir = git(at, ["rev-parse", "--absolute-git-dir"]).stdout.trim();
+    const heads = ["rebase-merge", "rebase-apply"].map((d) => path.join(gitDir, d, "head-name")).filter((f) => existsSync(f));
+    if (heads.some((f) => readFileSync(f, "utf8").trim() === `refs/heads/${branch}`)) return { dir: at, state: `in the middle of a rebase of ${branch}` };
+    const other = lines.find((l) => l.startsWith("branch refs/heads/"));
+    if (sameDir(at, dir)) return { dir: at, state: other ? `on ${other.slice("branch refs/heads/".length)}` : "on a detached HEAD" };
+  }
+  return null;
+}
+
+// Whether two paths are the same existing directory, through symlinks and Windows short names.
+export const sameDir = (a, b) => existsSync(a) && existsSync(b) && realpathSync.native(a) === realpathSync.native(b);
+
+// A path as git names it inside dir: relative, with forward slashes. An absolute one is compared by real path, because
+// git, os.homedir() and a model may each spell the same directory differently (a symlink, /private/var, RUNNER~1).
+// The file itself is not resolved, since it may be a tracked symlink. A path outside dir comes back unchanged.
+export function pathInside(dir, file) {
+  if (!path.isAbsolute(file)) return file.replaceAll("\\", "/");
+  try {
+    const rel = path.relative(realpathSync.native(dir), path.join(realpathSync.native(path.dirname(file)), path.basename(file)));
+    return rel.startsWith("..") || path.isAbsolute(rel) ? file : rel.split(path.sep).join("/");
+  } catch {
+    return file;
+  }
 }

@@ -58,7 +58,7 @@ Commit it only when the work is ambitious enough that a reviewer needs the trail
 
 ## Audit the log against the transcript
 
-At the end of the run, before handing back, check the log told the truth. Read this run's transcript. In Claude Code, that is this session's JSONL file under `~/.claude/projects/<project-dir>/`. Read only this session's file. For a long run it can be larger than your context: filter it with `jq` for the tool calls, or give the read to the reviewer subagent. Don't glob across all of `~/.claude/projects/`. That reads unrelated private chats. Walk this run's rows against what actually happened. Each stretch of them begins at one of this run's `start` rows, or at the first row if this run created the log, and ends at the next `start` row of another run:
+At the end of the run, before handing back, check the log told the truth. Read this run's transcript only through the filter in **Read the transcript**, or give that read to the reviewer subagent. Walk this run's rows against what actually happened. Each stretch of them begins at one of this run's `start` rows, or at the first row if this run created the log, and ends at the next `start` row of another run:
 
 - Check that every row maps to a real decision or action.
 - Check that each row's evidence resolves and shows what the row claims.
@@ -66,18 +66,44 @@ At the end of the run, before handing back, check the log told the truth. Read t
 
 Correct the log, not the story. The audit never edits or removes a row, even an invented one. When a row records neither a real decision nor a real action, or its claim or evidence is wrong, add a row that supersedes it with what actually happened and a pointer that resolves. This audit does not check rows outside this run's stretches. If this run's own work shows one of them is wrong, supersede it like any wrong call.
 
+## Read the transcript
+
+A transcript is one JSON object per line and can be larger than your context. Never open it with Read, `cat` or `head`, and never page through it. That costs more than the rest of the review.
+
+1. Get the path of this session's transcript: `node <base dir>/scripts/transcript.mjs`. Read only that file. Don't glob across all of `~/.claude/projects/`. That reads unrelated private chats.
+2. List its tool calls, one short line each, with the end of each result. Write the path in place of `<transcript>` and change nothing else, because a headless session's allowlist refuses shell variables. In Claude Code:
+
+   ```bash
+   jq -r '.timestamp + "\t" + (.message.content? | arrays | .[] | if .type == "tool_use" then .name + "\t" + (.input.command // .input.file_path // .input.description // .input.skill // .input | tostring | gsub("\\s+"; " ") | .[0:160]) elif .type == "tool_result" then (if .is_error == true then "error" else "result" end) + "\t" + (.content | tostring | gsub("\\s+"; " ") | .[-120:]) else empty end)' <transcript>
+   ```
+
+   In Codex:
+
+   ```bash
+   jq -r 'select(.type == "response_item") | .timestamp + "\t" + (.payload | if .type == "function_call" or .type == "custom_tool_call" then .name + "\t" + (.arguments // .input | tostring | gsub("\\s+"; " ") | .[0:160]) elif .type == "function_call_output" or .type == "custom_tool_call_output" then "result\t" + (.output | tostring | gsub("\\s+"; " ") | .[-120:]) else empty end)' <transcript>
+   ```
+
+3. If the list is cut off, or one line does not settle a doubt, run the filter again for that stretch only. Put `select(.timestamp >= "<from>" and .timestamp <= "<to>") | ` at the start of the filter, and raise the `160` or `120` to at most `2000`. Do this at most 3 times.
+
 ## Cross-model review of the trail
 
-Before handing back, spawn a reviewer subagent with the `Agent` tool. Set its `model` to the `models.review` value from `.cstack/config.json`. Where possible, that model differs from the one that did the work. If `models.review` names the author's model, say so in the Attention section. Self-review is not a substitute. The subagent reads the audit trail and the run's transcript, then flags what the user should pay attention to. It does not redo the work. It scans for what is suboptimal or risky. `cstack:cstack` describes the model roles.
+Before handing back, spawn a reviewer subagent with the `Agent` tool. Set its `model` to the `models.review` value from `.cstack/config.json`. Where possible, that model differs from the one that did the work. If `models.review` names the author's model, say so in the Attention section. Self-review is not a substitute. In Claude Code, use `subagent_type: "Explore"`. In a headless session, pass `run_in_background: false`. The subagent reads the audit trail and the run's tool calls, then flags what the user should pay attention to. It does not redo the work. It scans for what is suboptimal or risky. `cstack:cstack` describes the model roles.
 
-The reviewer looks for these things:
+The brief bounds what the reviewer reads. Write these limits into it, with absolute paths, and name nothing else to read:
+
+- This run's rows of the log. In a log that several units share, only the rows of the unit that ends.
+- The evidence files those rows point to, each at most once. Of a file longer than 200 lines, only the part the row is about. A commit SHA through `git -C <repo> show --stat <sha>`.
+- The run's tool calls, through the command of **Read the transcript** step 2 with the path filled in, and step 3 with its limit of 3. Never the raw transcript, and no subagent transcripts.
+- No path in `paths_hidden`, also when a row points to one. No test runs, no edits, no subagents.
+
+The reviewer looks for these things. Copy the list into the brief:
 
 - Decisions logged with weak or absent evidence.
 - Verification steps skipped or claimed without proof in the transcript.
 - Choices that look risky in hindsight (premature, scope-creeping, papering over a symptom).
 - Gaps the user would otherwise miss on a casual skim.
 
-Every reply for a run that produced a trail ends with an "Attention" section. Lead with the reviewer's model on its own line (`reviewed by <model>`), then list each flag pointing to specific rows or moments. "No flags" is a valid value. The model name is not optional.
+Every reply for a run that produced a trail ends with an "Attention" section. Lead with the reviewer's model on its own line (`reviewed by <model>`), then list each flag pointing to specific rows or moments. "No flags" is a valid value. The model name is not optional. If no reviewer could run, write `not reviewed: <reason>` in its place.
 
 ## Reviewing the trail
 

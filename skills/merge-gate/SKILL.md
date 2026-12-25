@@ -7,7 +7,7 @@ description: "Use when a cstack unit's PR is green and must be judged for merge 
 
 # Merge gate
 
-This is stage 11 of the unit flow (`docs/unit-flow.md`). The unit coordinator runs it after `cstack:babysit-pr` reports green.
+This is stage 11 of the unit flow (`docs/unit-flow.md`). The unit coordinator runs it after `cstack:babysit-pr` reports green, through `gates/unit-step.mjs finish`.
 
 `<root>` is the plugin root, two directories up from this skill's base directory. Read the run's effective autonomy with `node <root>/gates/run-settings.mjs --store <store>`, not from config. It is config `autonomy`, overridden for one run by `<store>/run.json`, which `cstack:program`, `cstack:full-send` and `cstack:full-stop` write. `run.json` may always lower autonomy. It raises it to `send` only when this session has `CSTACK_PROGRAM_AUTONOMY=send` from the human's launch. The gate applies the same rule itself, so the two never disagree.
 
@@ -31,7 +31,15 @@ Never run `gh pr merge`, or any forge's merge command, yourself. The guard hook 
 
 ## Run it
 
-Under effective autonomy `send`:
+Inside `cstack:unit`:
+
+```bash
+node <root>/gates/unit-step.mjs finish --repo-dir <repo> --issue <N> [--run <slug> --unit <unit>]
+```
+
+It reads the effective autonomy, runs the gate below with the right flags, records the merge, settles the issue and logs both stages. When the gate does not pass, its `next` names the row of the table below that applies.
+
+Outside a unit (a suite PR, a takeover with no issue, or one that continues in the person's own worktree), run the gate yourself. Under effective autonomy `send`:
 
 ```bash
 node <root>/gates/check-merge.mjs <pr> --unit <unit> --repo-dir <worktree> --store <store> --merge --json
@@ -80,4 +88,4 @@ Under `autonomy: send`, **Waiting for required approval** cannot merge either. S
 
 ## Log
 
-Write one row in `<store>/decisions.tsv` (`cstack:show-me-your-work`) with the gate result, the head SHA, and the verdict or merge SHA.
+`unit-step.mjs finish` logs its own rows. When you ran the gate yourself, write one row in `<store>/decisions.tsv` (`cstack:show-me-your-work`) with the gate result, the head SHA, and the verdict or merge SHA.

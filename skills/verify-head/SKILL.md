@@ -22,10 +22,10 @@ The unit coordinator runs this skill at stage 6 of [the unit flow](../../docs/un
 ### 1. Pin the head
 
 ```sh
-sha=$(git -C <worktree> rev-parse HEAD)
+git -C <worktree> rev-parse HEAD
 ```
 
-The tree must be clean (`git status --porcelain` prints nothing). If it is not, stop. check-commit should have caught it. Run `cstack:implement-ticket` again for the last ticket.
+This is `<sha>`. Write its full value into every command below. The tree must be clean (`git status --porcelain` prints nothing). If it is not, stop. check-commit should have caught it. Run `cstack:implement-ticket` again for the last ticket.
 
 The verdict path is `<store>/verdict-<unit>-<sha12>.json`, where `sha12` is the first 12 characters of `sha`.
 
@@ -91,8 +91,7 @@ After it finishes:
 ### 5. Gate the verdict
 
 ```sh
-node <root>/gates/check-verdict.mjs <worktree> --verdict <verdict path> --base origin/<base> --requirements <R1,R2> [--lanes <ids>] \
-  --store <store> --unit <unit> --json
+node <root>/gates/check-verdict.mjs <worktree> --verdict <verdict path> --base origin/<base> --requirements <R1,R2> [--lanes <ids>] --store <store> --unit <unit> --json
 ```
 
 With `--store` and `--unit`, the gate writes the ledger row itself, keyed by (unit, HEAD), before it exits: `approved` on exit 0, `rejected` on exit 1. The row names the verdict path as evidence and the verdict's `by` as the verifier.
