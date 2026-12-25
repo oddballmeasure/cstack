@@ -2,16 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { commit, existsSync, gate, git, path, write } from "./helpers.mjs";
+import { existsSync, gate, git, path, write } from "./helpers.mjs";
 import { describe, profileOf, started } from "./unit-step-helpers.mjs";
 
 const recorder = (s) => (n, entries, extra = ["--json"]) => gate("record-profile.mjs", ["--store", s.store, "--unit", "U1", "--batch", String(n), "--entries", typeof entries === "string" ? entries : JSON.stringify(entries), ...extra]);
-// Enough files for two batches.
+// A new test repo has enough files for two batches.
 function twoBatches() {
   const s = started();
-  commit(s.root, Object.fromEntries(["a", "b", "c", "d", "e"].map((f) => [`src/${f}.js`, `${f}\n`])), "more files");
-  const res = s.step("start");
-  const batches = res.json.profile.batches;
+  const batches = s.res.json.profile.batches;
   assert.equal(batches.length, 2);
   return { ...s, batches, record: recorder(s), file: (n) => path.join(s.store, `profile-U1/batch-${n}.json`) };
 }
