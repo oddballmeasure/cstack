@@ -10,7 +10,7 @@ argument-hint: "<issue-number> [--run <slug> --unit <id>]"
 
 A unit is one piece of work that ends as one PR. This skill is its coordinator. It follows `docs/unit-flow.md` in the plugin root. When this file and that contract disagree, the contract wins.
 
-Read the cstack mode skill first: `<root>/skills/cstack/SKILL.md`.
+Read the cstack mode skill first: `<root>/skills/cstack/SKILL.md`, in one message with the first set of **Read together**.
 
 ## Rules
 
@@ -20,6 +20,8 @@ Read the cstack mode skill first: `<root>/skills/cstack/SKILL.md`.
 - **Gates that run tests or git need time.** Run `check-commit.mjs`, `check-verdict.mjs`, `run-e2e.mjs` and `<step>` in the foreground with the maximum timeout your Bash tool states.
 - **A new commit voids the verdict.** Stage 6 runs again on the new HEAD before stage 8.
 - **Bound every loop** with config `limits`. Hitting a limit is a classified failure.
+- **Few requests.** Every request reads the whole conversation again. Put calls that do not need each other's results in one message: reads, spawns, a log row with the next stage's first call. A gate's result is still read before anything that depends on it.
+- **Commands the allowlist accepts.** One command per Bash call, with literal absolute paths. No shell variable, no heredoc, no `cd <dir> && ...`. Write files with the Write tool.
 - **Hard stops** from the mode skill apply. Never force-push a branch other than this unit's branch, never close a PR, never merge outside `cstack:merge-gate`.
 
 ## Names
@@ -42,6 +44,15 @@ Shell variables do not persist between Bash calls. Resolve each name once, then 
 
 Read config with `jq` from `<repo>/.cstack/config.json`. Without a config, stop. Ask the human to run `/cstack:setup-cstack`.
 
+## Read together
+
+Read the stage skills as files with Read, each set in one message. Do not load them one at a time, and do not use the Skill tool for them. `cstack:<name>` is `<root>/skills/<name>/SKILL.md`.
+
+1. **At the start**, with `git rev-parse --show-toplevel`: `cstack`, `show-me-your-work`, `profile-repo` with its `references/profiler-prompt.md`, `intake`, `implement-ticket`, and the harness notes that the mode skill names.
+2. **With the stage 5 gate of the last ticket**: `verify-head`, `file-pr`, `babysit-pr`, `review-loop`, `technical-writing`, `unslop`.
+
+Read any other skill only when a route sends you to it: `repair`, `sync-base`, `settle`, `merge-gate`, `leaving-pr-comments`, `how`. A unit that merges without a problem needs none of them. After a compaction, read again only the set of the stage you are in.
+
 ## The step script
 
 `gates/unit-step.mjs` runs the mechanical stages between two judgments, each through its own gate. It logs one decision-log row per stage it ran and prints one JSON object.
@@ -49,13 +60,15 @@ Read config with `jq` from `<repo>/.cstack/config.json`. Without a config, stop.
 | Command | Stages |
 |---|---|
 | `<step> start` | resume check, 0, 1, 2 and the stage 3 profile check |
-| `<step> profile <entries.json>...` | the rest of stage 3, after the explorers |
+| `<step> profile` | the rest of stage 3, after the explorers |
 | `<step> ship` | 7, 8 and the search for an open PR |
+| `<step> pr --title '<title>'` | 9, after you wrote the body |
+| `<step> review ...` | the record of one 10b round, after you judged it |
 | `<step> finish` | 11 and 12 |
 
 - `ok: true`: the step reached its end. Do what `next` says.
 - `ok: false` with a `failure`: a stage stopped it. `failure.findings` holds the gate's findings. When `failure.kind` is set, the unit failed with that kind (**On failure**). When it is null, follow `next`, which is a back edge or a decision, and count it against its limit.
-- `ok: false` with `failure: null`: every gate passed, but the step cannot go on without you. There are no findings to repair and nothing failed. Do what `next` says. This happens when `ship` merged the base into the branch (`sync: "merged"`), and when `finish` found auto-merge on under autonomy `stop`.
+- `ok: false` with `failure: null`: every gate passed, but the step cannot go on without you. There are no findings to repair and nothing failed. Do what `next` says. This happens when `ship` merged the base into the branch (`sync: "merged"`), when `review` recorded a round that is not an approval, and when `finish` found auto-merge on under autonomy `stop`.
 - A merged unit never fails, and neither does one whose merge state is unknown. When `next` says to run the step again, do so at most twice, then report the error. Do not settle it as failed.
 - Exit 2 with no JSON: a usage or environment error. Fix the command once.
 - After a crash or a timeout, run the same command again. It repeats nothing that is done.
@@ -126,10 +139,10 @@ Isolate comes before profile and intake on purpose. Every explorer and planner f
 
 ### 3 Profile
 
-Owner: `cstack:profile-repo`. When `profile.approved` is true, skip (`skip: profile current`). Otherwise spawn one explorer per entry of `profile.batches`, write their replies to files, and run:
+Owner: `cstack:profile-repo`. When `profile.approved` is true, skip (`skip: profile current`). Otherwise spawn one explorer per entry of `profile.batches`, all in one message. Each explorer saves its own entries through `gates/record-profile.mjs`. Never copy an explorer's reply yourself. When all have returned, run:
 
 ```bash
-<step> profile <entries.json>...
+<step> profile
 ```
 
 Pass: stage 4. Not approved: send the batches it returns once more. A second time is a failure, with the kind `next` names.
@@ -198,11 +211,19 @@ It refuses unless the ledger approves HEAD for `<unit>`. Then:
 - **7 Sync** (`cstack:sync-base`, `sync-base.mjs`). `sync` is `up-to-date`: it goes on to publish. `merged`: nothing is published; re-run the stage 5 gate, then stage 6, then ship again. `conflict`: `SYNC-<n>` through `cstack:repair`, then stages 5 and 6. Allow `limits.base_sync_rounds`. Past the limit: failure `base_conflict`.
 - **8 Publish** (`publish.mjs`). It pushes only when `units.tsv` records `<branch>` for `<unit>` alone and the ledger approves HEAD, and passes when the remote SHA equals the verified SHA. Fail: failure `git`.
 
-`sha` is the published head and `change` is the open PR, or null. Follow `next`: stage 9, or stage 10 when the PR is already recorded.
+`sha` is the published head and `change` is the open PR, or null. `pr_text` holds what the PR text needs: the body's path, the footer line and recent merged titles. Follow `next`: stage 9, or stage 10 when the PR is already recorded.
+
+In the same message as `ship`, as a second call, read the diff that `cstack:file-pr` step 2 asks for: `git -C <wt> diff <base>...HEAD`.
 
 ### 9 PR
 
-Owner: `cstack:file-pr`. Gate: an open PR exists for the branch, its head is the verified SHA, and its body starts `Closes #<N>`. Skip when `<step> ship` sent you to stage 10 (`skip: PR #<n> open`). Pass: stage 10. Fail: failure `github`.
+Owner: `cstack:file-pr`. You write the title and the body, to `<store>/pr-body-<unit>.md`. Then:
+
+```bash
+<step> pr --title '<title>'
+```
+
+It opens the PR, or reuses the open one, records it and logs the stage. Gate: exactly one open PR exists for the branch, it is not a draft, its head is the verified SHA, and its body starts `Closes #<N>`. Skip when `<step> ship` sent you to stage 10 (`skip: PR #<n> open`). Pass: stage 10, with the Monitor command from `next`. `failure.kind` null: do what `next` says. Otherwise: failure `github`.
 
 ### 10 Babysit
 
@@ -226,7 +247,15 @@ Owner: `cstack:review-loop`, as `cstack:babysit-pr` step 10b describes. It runs 
 
 The reviewer is the plugin's `cstack-reviewer` agent on `models.review`, fresh each round. It must differ from `models.code`. The budget is `limits.review_rounds` rounds over the unit's life, plus 2 for security, auth, data loss or concurrency.
 
-- Approved: stage 11. The PR body carries `Reviewed with review-loop: <N> rounds with <model>. Verdict: approved`.
+Judge every finding yourself first. Write the ones that remain to `<store>/review-<unit>.tsv` (no file when the reviewer had none). Then record the round:
+
+```bash
+<step> review --round <n> --head <full sha the reviewer judged> --model <reviewer model> --verdict <APPROVE|CHANGES> --usage '<usage>'
+```
+
+`--verdict` is the reviewer's own verdict, never yours. The step refuses `APPROVE` while a blocker or should is `open`, `disputed` or `needs-human`, and any head other than the PR's. It writes the rounds file, the review line of the PR body and the log row.
+
+- Approved: stage 11.
 - Agreed blocker or should: `cstack:repair` with source `review` returns `retry REPAIR-<n>`. Go to stage 5, then 6, 7, 8 and 10.
 - A dispute open after two replies, or budget end with a blocker or should open: settle as needs a decision. Budget end is not approval.
 

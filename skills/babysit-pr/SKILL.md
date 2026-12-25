@@ -110,7 +110,7 @@ pr-wait exited 0. Before you leave the stage:
 
 - If the PR merged outside cstack, record it and go to stage 12 with outcome merged.
 - If the PR closed without a merge, the stage fails with kind `pr_violation`. Do not reopen it.
-- Check for review threads that arrived after the last event and are still unresolved. Handle them per step 2.
+- Check for review threads that arrived after the last event and are still unresolved (`node <root>/gates/forge.mjs threads <pr> --open --json`). Handle them per step 2. Send this call in one message with the reviewer's spawn of step 10b. If a thread needs a code change, the unit goes to stage 5 first and that review round does not count for the new head.
 - Run step 10b below.
 - Then go to stage 11, `cstack:merge-gate`.
 
@@ -123,11 +123,11 @@ A sub-step of stage 10. It runs once per new head, after pr-wait exited 0 on tha
 3. If the review ledger already has a round at this HEAD, do not run another. Use that round's result.
 4. Otherwise run `cstack:review-loop` for one round on the PR diff, with the author model `models.code`. It keeps its ledger in `<store>/review-<unit>.tsv` and `<store>/review-<unit>-rounds.tsv`.
 5. Act on its result:
-   - Approved: go to stage 11. The loop has added its line to the PR body.
+   - Approved: go to stage 11. `unit-step.mjs review` has recorded the round and added the review line to the PR body.
    - Agreed blockers or shoulds: it ran `cstack:repair` with source `review`, which returned `retry REPAIR-<n>`. The unit goes to stage 5, then 6, 7, 8 and back to stage 10 on the new head.
    - Disputed after two replies, or budget end: settle as needs a decision through `cstack:settle`, with both sides. Do not go to the merge gate. Budget end is not approval.
 
-Log one row in `<store>/decisions.tsv` per round (`cstack:show-me-your-work`): what arrived, what you did, the evidence (check name, thread id, commit SHA), and the result.
+`unit-step.mjs review` logs its own rows. For every other round of this stage, log one row in `<store>/decisions.tsv` (`cstack:show-me-your-work`): what arrived, what you did, the evidence (check name, thread id, commit SHA), and the result.
 
 ## Overlapping work
 

@@ -105,7 +105,9 @@ test("usage errors exit 2", () => {
   assert.match(s.step("ship", ["--base", "main"]).err, /--base belongs to start/);
   assert.match(s.step("start", ["--run", "../x", "--unit", "U1"]).err, /run slug/);
   assert.match(s.step("ship").err, /run unit-step\.mjs start first/);
-  assert.match(s.step("profile").err, /needs the explorer entries/);
+  assert.match(s.step("ship", ["--title", "x"]).err, /--title belongs to pr/);
+  assert.match(s.step("finish", ["--verdict", "APPROVE"]).err, /--verdict belongs to review/);
+  assert.match(s.step("profile").err, /run unit-step\.mjs start first/);
   s.orch("init");
   s.orch("unit", "add", "U1", "--track", "issue");
   assert.match(s.step("start").err, /names issue \(none\), not 1/);

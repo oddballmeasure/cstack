@@ -1,15 +1,24 @@
 #!/usr/bin/env node
 // Run the consecutive mechanical stages of one unit, and stop where the coordinator must judge (docs/unit-flow.md).
 // Usage: unit-step.mjs start   --repo-dir <repo> --issue <N> [--run <slug> --unit <id>] [--base <ref>]
-//        unit-step.mjs profile --repo-dir <repo> --issue <N> [--run <slug> --unit <id>] <entries.json>...
+//        unit-step.mjs profile --repo-dir <repo> --issue <N> [--run <slug> --unit <id>] [<entries.json>...]
 //        unit-step.mjs ship    --repo-dir <repo> --issue <N> [--run <slug> --unit <id>]
+//        unit-step.mjs pr      --repo-dir <repo> --issue <N> [--run <slug> --unit <id>] [--title <title>]
+//        unit-step.mjs review  --repo-dir <repo> --issue <N> [--run <slug> --unit <id>] --round <n> --head <sha>
+//                              --model <reviewer model> --verdict APPROVE|CHANGES [--usage <text>]
 //        unit-step.mjs finish  --repo-dir <repo> --issue <N> [--run <slug> --unit <id>]
 //   start    resume detection, 0 preflight, 1 claim, 2 isolate, the stage 3 profile check. --base goes to isolate.mjs.
 //            Before it claims, it stops when the unit's PR has merged, when the issue was reopened after that merge was
 //            settled, when the branch is checked out outside the unit's own worktree directory, when that worktree is
 //            in a rebase or off its branch, or when origin holds commits of the branch that the local one lacks.
-//   profile  merge explorer entries into <repo>/.cstack/profile.json, write their hashes, run the stage 3 gate again.
+//   profile  merge the entries record-profile.mjs saved (and any files named) into <repo>/.cstack/profile.json, write
+//            their hashes, run the stage 3 gate again.
 //   ship     7 sync, 8 publish, record the sha, look for the open change. Refuses a HEAD the ledger does not approve.
+//   pr       9: open the PR for the published, approved HEAD with the body in <store>/pr-body-<unit>.md, or reuse the
+//            open one, check it as the forge then shows it, record it. The coordinator writes the title and the body.
+//   review   10b: record one review round the coordinator has judged, and keep the review-loop line of the PR body in
+//            step. It refuses a head that is not the PR's, and APPROVE while <store>/review-<unit>.tsv has a blocker
+//            or should that is open, disputed or needs-human.
 //   finish   11 merge gate, record the merge, 12 settle, the ledger row and the issue state.
 // <repo> is the main checkout. Without --run the store is .cstack/runs/issue-<N> and the unit is U1, and start
 // creates both. With --run the unit must already be in the store.
@@ -26,24 +35,28 @@
 //            or while the forge will not say, kind is always null.
 //   start    adds issue, warnings (doctor), standing (orders to obey), resume, profile {approved, batches}
 //   profile  adds profile, merged, warnings
-//   ship     adds sha, sync (up-to-date|merged|conflict), conflicted, change (the open change, or null)
+//   ship     adds sha, sync (up-to-date|merged|conflict), conflicted, change (the open change, or null), and when the
+//            PR step is next, pr_text {body_file, footer, titles (recently merged)}
+//   pr       adds sha, change
+//   review   adds pr, sha, review {round, verdict, open: [ids], file}
 //   finish   adds verdict (Merged|Ready to merge), pr, sha, merge_sha, ledger, ledger_summary, issue
 // Safe to run again after a crash at any point. Each action is one its gate already repeats safely, and a decision-log
 // row equal to the unit's latest row for that stage is not written twice.
 // Exit 0 when ok, 1 when a stage stopped it, 2 on a usage or environment error.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { main, parseArgs, UsageError, loadConfig, run, git, gitOut } from "./lib/common.mjs";
 import { worktreeRoot } from "./lib/permissions.mjs";
+import { batchFile, entryProblem, readBatches, replaceFile, saveBatches } from "./lib/profile.mjs";
 import { pathInside, sameDir, worktreeOf, worktreeOff } from "./lib/repo.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
 const DOCTOR = path.join(ROOT, "skills/doctor/scripts/doctor.mjs");
 const LOG = path.join(ROOT, "skills/show-me-your-work/scripts/log.mjs");
-const USAGE = "usage: unit-step.mjs start|profile|ship|finish --repo-dir <repo> --issue <N> [--run <slug> --unit <id>] [--base <ref>] [<entries.json>...]";
+const USAGE = "usage: unit-step.mjs start|profile|ship|pr|review|finish --repo-dir <repo> --issue <N> [--run <slug> --unit <id>] [options] (see the header)";
 const BATCH = 5;
 const PREFLIGHT = "0 Preflight";
 const CLAIM = "1 Claim";
@@ -52,11 +65,15 @@ const PROFILE = "3 Profile";
 const SYNC = "7 Sync";
 const PUBLISH = "8 Publish";
 const PR = "9 PR";
+const REVIEW = "10b Review";
 const MERGE = "11 Merge gate";
 const SETTLE = "12 Settle";
-const STATUSES = ["active", "legacy", "support"];
+// The options only one command takes.
+const OWN = { base: "start", title: "pr", round: "review", head: "review", model: "review", verdict: "review", usage: "review" };
 const short = (sha) => sha.slice(0, 12);
 const next = (stage, action) => ({ stage, action });
+const footer = () => readFileSync(path.join(ROOT, "templates/footer.md"), "utf8").trim();
+const lines = (text) => text.split(/\r?\n/);
 const FINISH_AGAIN = next(SETTLE, "The PR is merged. Run finish again: it repeats only what is missing. If it fails twice, report the error. Never settle a merged unit as failed.");
 
 // Thrown to end the step early: the report's failure and next.
@@ -172,6 +189,10 @@ class Step {
     if (r.code !== 0) throw new UsageError(`${r.stderr.trim().replace(/^error: /, "")}; run unit-step.mjs start first`);
     this.useUnit(r.json);
   }
+  requirePr() {
+    if (!this.row.pr) throw new UsageError(`unit ${this.unit} has no PR recorded; run unit-step.mjs pr first`);
+    return this.row.pr;
+  }
   requireWorktree() {
     const why = this.elsewhere ? ` (its branch is checked out in ${this.elsewhere})` : this.off ? ` (${this.off.dir} is ${this.off.state})` : "";
     if (!this.onDisk) throw new UsageError(`unit ${this.unit} has no worktree of its own on disk${why}; run unit-step.mjs start first`);
@@ -190,6 +211,12 @@ function profileState(s, args = []) {
 function batches(d) {
   const stale = [...d.new, ...d.changed];
   return Array.from({ length: Math.ceil(stale.length / BATCH) }, (_, i) => stale.slice(i * BATCH, (i + 1) * BATCH));
+}
+
+// Report the stage 3 check, and save its batches for record-profile.mjs.
+function reportProfile(s, d) {
+  s.report.profile = { approved: d.approved, batches: batches(d) };
+  saveBatches(s.store, s.unit, s.names.worktree, s.report.profile.batches);
 }
 
 // ---- start ----
@@ -302,7 +329,7 @@ function afterStart(s, { resume, profile }) {
     return next("5 Implement", `Resume: run the stage 5 gate on HEAD once. ${rest}`);
   }
   const later = resume ? " The branch already holds resume.tickets: after the intake passes, run the stage 5 gate on HEAD before you trust them." : "";
-  if (!profile.approved) return next(PROFILE, `Spawn one cstack-explorer per profile batch (cstack:profile-repo), then run unit-step.mjs profile with their entries, then cstack:intake.${later}`);
+  if (!profile.approved) return next(PROFILE, `Spawn one cstack-explorer per profile batch (cstack:profile-repo), each of which records its entries, then run unit-step.mjs profile, then cstack:intake.${later}`);
   return next("4 Intake", `Run cstack:intake.${later}`);
 }
 
@@ -343,7 +370,7 @@ function start(s) {
   let d = profileState(s);
   // Only removed files: nothing to describe, so the gate drops their entries itself.
   if (!d.approved && !batches(d).length) d = profileState(s, ["--write-hashes"]);
-  s.report.profile = { approved: d.approved, batches: batches(d) };
+  reportProfile(s, d);
   const resume = resumeState(s, change);
   s.report.resume = resume;
   if (d.approved) s.pass(PROFILE, "the profile covers every tracked file", "planning reads it to find owners", `gate profile-diff: approved, ${d.same} files`);
@@ -364,17 +391,11 @@ function readEntries(file) {
   return Array.isArray(list) ? { list } : { finding: { check: file, detail: "must be a JSON array of entries" } };
 }
 
-function entryProblem(e) {
-  if (typeof e?.path !== "string") return "an entry needs a path";
-  if (typeof e.summary !== "string" || !e.summary.trim()) return "summary must be a non-empty string";
-  if (!Array.isArray(e.capabilities) || !e.capabilities.every((c) => typeof c === "string")) return "capabilities must be an array of strings";
-  return STATUSES.includes(e.status) ? null : `status must be ${STATUSES.join(", ")}`;
-}
-
-function profileStep(s, files) {
-  if (!files.length) throw new UsageError("profile needs the explorer entries: unit-step.mjs profile ... <entries.json>...");
+function profileStep(s, extra) {
   s.requireUnit();
   const wt = s.requireWorktree();
+  const recorded = readBatches(s.store, s.unit).batches.map((_, i) => batchFile(s.store, s.unit, i + 1));
+  const files = [...recorded.filter((f) => existsSync(f)), ...extra];
   const before = profileState(s);
   const stale = new Set([...before.new, ...before.changed]);
   const target = before.profile;
@@ -413,11 +434,12 @@ function profileStep(s, files) {
     ...(git(s.root, ["check-ignore", "-q", ".cstack/profile.json"]).code === 0 ? [] : [".cstack/profile.json is not covered by .gitignore"]),
     ...(dirty ? [`the worktree has changes after profiling: ${dirty.replace(/\n/g, ", ")}`] : []),
   ];
-  s.report.profile = { approved: d.approved, batches: batches(d) };
+  const lost = recorded.flatMap((f, i) => (existsSync(f) ? [] : [{ check: `batch ${i + 1}`, detail: "its explorer recorded no entries" }]));
+  reportProfile(s, d);
   if (!d.approved) {
     const kind = findings.length ? "invalid_output" : "setup";
     const action = `Send profile.batches to fresh explorers once more, with the findings, and run unit-step.mjs profile again. If this was already the second try, settle the unit as failed with kind ${kind}.`;
-    s.stop(PROFILE, "profile-diff.mjs", { code: 1, stderr: "" }, null, next(PROFILE, action), [...findings, ...d.findings]);
+    s.stop(PROFILE, "profile-diff.mjs", { code: 1, stderr: "" }, null, next(PROFILE, action), [...findings, ...lost, ...d.findings]);
   }
   s.report.warnings.push(...findings.map((f) => `ignored entry ${f.check}: ${f.detail}`));
   s.pass(PROFILE, "the profile covers every tracked file", "planning reads it to find owners", `gate profile-diff: approved, ${d.same} files`);
@@ -426,24 +448,44 @@ function profileStep(s, files) {
 
 // ---- ship ----
 
+// The PR this unit recorded, or null. A merged one ends the step: nothing more goes to its branch.
+function recordedChange(s, stage) {
+  if (["merged", "done"].includes(s.row.state)) throw new UsageError(`unit ${s.unit} is already ${s.row.state}`);
+  const recorded = s.row.pr ? s.change(stage) : null;
+  if (recorded?.state === "merged") {
+    s.stop(stage, "forge.mjs change view", { code: 1, stderr: "" }, null, next(MERGE, "The PR is already merged. Run unit-step.mjs finish."), [{ check: "pr state", detail: `PR #${recorded.id} is merged, so nothing more is pushed to its branch` }]);
+  }
+  return recorded;
+}
+
+// HEAD of the unit's worktree, which the ledger must approve.
+const NOT_VERIFIED = next("6 Verify", "HEAD has no approval. Run the stage 5 gate on it, then stage 6, then ship again.");
+function approvedHead(s, stage) {
+  const head = gitOut(s.requireWorktree(), ["rev-parse", "HEAD"]);
+  s.report.sha = head;
+  const ledger = s.orch("ledger", "check", s.unit, head);
+  if (ledger.code > 1) s.fail(stage, "orch.mjs ledger check", ledger, "setup");
+  if (ledger.code === 1) s.stop(stage, "orch.mjs ledger check", ledger, null, NOT_VERIFIED, [{ check: "ledger", detail: `no approval for ${s.unit} at ${short(head)}` }]);
+  return head;
+}
+
+// The open changes from the unit's branch into the base.
+function openChanges(s) {
+  const r = s.forge("change", "find", "--head", s.names.branch, "--base", s.config.base_branch, "--state", "open");
+  if (r.code !== 0) s.fail(PR, "forge.mjs change find", r, "github");
+  return r.json;
+}
+const summary = (c) => ({ id: c.id, url: c.url, head: c.head, draft: c.draft });
+const closedByPerson = (c) => next(PR, `PR #${c.id} is ${c.state}, and no other PR is open. A person closed it, so settle as needs a decision (cstack:settle). Open a new one by hand (cstack:file-pr) only when they asked for that.`);
+const bodyFile = (s) => path.join(s.store, `pr-body-${s.unit}.md`);
+const closes = (s, body) => lines(body)[0] === `Closes #${s.args.issue}`;
+
 function ship(s) {
   s.requireUnit();
-  if (["merged", "done"].includes(s.row.state)) throw new UsageError(`unit ${s.unit} is already ${s.row.state}`);
-  const recorded = s.row.pr ? s.change(PUBLISH) : null;
-  if (recorded?.state === "merged") {
-    s.stop(PUBLISH, "forge.mjs change view", { code: 1, stderr: "" }, null, next(MERGE, "The PR is already merged. Run unit-step.mjs finish."), [{ check: "pr state", detail: `PR #${recorded.id} is merged, so nothing more is pushed to its branch` }]);
-  }
-  const wt = s.requireWorktree();
-  const head = gitOut(wt, ["rev-parse", "HEAD"]);
-  s.report.sha = head;
-
+  const recorded = recordedChange(s, PUBLISH);
   // Publish refuses an unapproved head too. Asking first keeps sync from moving a head nobody verified.
-  const verify = next("6 Verify", "HEAD has no approval. Run the stage 5 gate on it, then stage 6, then ship again.");
-  const ledger = s.orch("ledger", "check", s.unit, head);
-  if (ledger.code !== 0) {
-    if (ledger.code !== 1) s.fail(PUBLISH, "orch.mjs ledger check", ledger, "setup");
-    s.stop(PUBLISH, "orch.mjs ledger check", ledger, null, verify, [{ check: "ledger", detail: `no approval for ${s.unit} at ${short(head)}` }]);
-  }
+  const head = approvedHead(s, PUBLISH);
+  const wt = s.names.worktree;
 
   const sync = s.gate("sync-base.mjs", [wt]);
   // After a crash the conflict of an earlier sync is still in the tree, and the gate reports only a dirty worktree.
@@ -467,20 +509,163 @@ function ship(s) {
 
   const pub = s.gate("publish.mjs", [wt, "--store", s.store, "--unit", s.unit]);
   if (pub.code !== 0) {
-    if (pub.json?.findings.some((x) => x.check === "ledger")) s.stop(PUBLISH, "publish.mjs", pub, null, verify);
+    if (pub.json?.findings.some((x) => x.check === "ledger")) s.stop(PUBLISH, "publish.mjs", pub, null, NOT_VERIFIED);
     s.fail(PUBLISH, "publish.mjs", pub, "git");
   }
   s.setUnit(PUBLISH, "--sha", pub.json.sha);
   s.pass(PUBLISH, `published ${short(pub.json.sha)}`, "the ledger approves this head", `gate publish: approved, origin/${s.names.branch} is ${short(pub.json.sha)}`);
 
-  const found = s.forge("change", "find", "--head", s.names.branch, "--base", s.config.base_branch, "--state", "open");
-  if (found.code !== 0) s.fail(PR, "forge.mjs change find", found, "github");
-  const [change] = found.json;
-  s.report.change = change ? { id: change.id, url: change.url, head: change.head, draft: change.draft } : null;
-  if (!change && recorded) return next(PR, `PR #${recorded.id} is ${recorded.state}, and no other PR is open. A person closed it, so settle as needs a decision (cstack:settle). Open a new one with cstack:file-pr only when they asked for that.`);
-  if (!change) return next(PR, "Open the PR with cstack:file-pr. No open PR exists, so skip its step 1.");
-  if (s.row.pr === String(change.id)) return next("10 Babysit", `PR #${change.id} is open and recorded. Run cstack:babysit-pr.`);
-  return next(PR, `Reuse PR #${change.id} with cstack:file-pr, which checks its body and records it.`);
+  const [change] = openChanges(s);
+  s.report.change = change ? summary(change) : null;
+  if (!change && recorded) return closedByPerson(recorded);
+  if (change && s.row.pr === String(change.id)) return next("10 Babysit", `PR #${change.id} is open and recorded. Run cstack:babysit-pr.`);
+  // What the coordinator needs to write the title and the body. A forge that will not list titles only costs the examples.
+  const titles = s.forge("changes", "merged", "--limit", "5").json ?? [];
+  s.report.pr_text = { body_file: bodyFile(s), footer: footer(), titles: titles.map((c) => c.title) };
+  if (!change) return next(PR, "Write the title and pr_text.body_file (cstack:file-pr), then run unit-step.mjs pr --title. No open PR exists.");
+  if (closes(s, change.body)) return next(PR, `Run unit-step.mjs pr, which reuses PR #${change.id}. Its body needs no change.`);
+  return next(PR, `PR #${change.id} is open, but its body does not start with "Closes #${s.args.issue}". Write pr_text.body_file (cstack:file-pr), then run unit-step.mjs pr, which reuses the PR.`);
+}
+
+// ---- pr ----
+
+// The PR body the coordinator wrote, checked for the parts later stages read.
+function checkBody(s) {
+  const file = bodyFile(s);
+  if (!existsSync(file)) throw new UsageError(`write the PR body to ${file} first (cstack:file-pr)`);
+  const body = lines(readFileSync(file, "utf8").trimEnd());
+  const findings = [
+    [closes(s, body[0]), `the first line must be exactly "Closes #${s.args.issue}"`],
+    [body.some((l) => /^Proof:[ \t]*\S/.test(l)), 'it needs a line that starts "Proof:" and names the evidence'],
+    [body.at(-1) === footer(), "the last line must be the line in templates/footer.md, copied exactly"],
+  ].flatMap(([ok, detail]) => (ok ? [] : [{ check: "pr body", detail }]));
+  if (findings.length) s.stop(PR, "unit-step.mjs", { code: 1, stderr: "" }, null, next(PR, `Correct ${file} and run unit-step.mjs pr again. Nothing was opened or changed.`), findings);
+  return file;
+}
+
+function pr(s) {
+  s.requireUnit();
+  const recorded = recordedChange(s, PR);
+  const head = approvedHead(s, PR);
+  // ship records the sha it published, so a mismatch means this head is not on origin.
+  if (s.row.sha !== head) s.stop(PR, "unit-step.mjs", { code: 1, stderr: "" }, null, next(PUBLISH, "Run unit-step.mjs ship, which publishes HEAD, then pr again."), [{ check: "published", detail: `the last published head is ${short(s.row.sha) || "none"}, not ${short(head)}` }]);
+
+  const write = (what, ...args) => {
+    const r = s.forge("change", ...args);
+    if (r.code !== 0) s.fail(PR, `forge.mjs change ${what}`, r, "github");
+  };
+  let [change] = openChanges(s);
+  if (!change && recorded) s.stop(PR, "forge.mjs change view", { code: 1, stderr: "" }, null, closedByPerson(recorded), [{ check: "pr state", detail: `PR #${recorded.id} is ${recorded.state}` }]);
+  if (!change) {
+    if (!s.args.title) throw new UsageError("no PR is open for the branch, so pr needs --title");
+    write("create", "create", "--head", s.names.branch, "--base", s.config.base_branch, "--title", s.args.title, "--body-file", checkBody(s));
+  } else {
+    // A body that already closes the issue may hold a person's edits, so it stays as it is.
+    if (!closes(s, change.body)) write("edit", "edit", String(change.id), "--body-file", checkBody(s));
+    if (change.draft) write("ready", "ready", String(change.id));
+  }
+
+  // The gate of stage 9, on what the forge shows now.
+  const open = openChanges(s);
+  [change] = open;
+  const findings = [
+    [open.length === 1, `${open.length} open PRs from ${s.names.branch} into ${s.config.base_branch}, not 1`],
+    [!change?.draft, "it is a draft"],
+    [!change || change.head === head, `its head is ${short(change?.head ?? "")}, not the verified ${short(head)}`],
+    [!change || closes(s, change.body), `its body does not start with "Closes #${s.args.issue}"`],
+  ].flatMap(([ok, detail]) => (ok ? [] : [{ check: "pr", detail }]));
+  if (findings.length) s.stop(PR, "forge.mjs change find", { code: 1, stderr: "" }, null, next(PR, "Run unit-step.mjs pr once more: a forge can be slow to show a change. If it fails again, settle as failed with kind github."), findings);
+  s.report.change = summary(change);
+  s.setUnit(PR, "--pr", String(change.id), "--state", "pr-open");
+  s.pass(PR, `PR #${change.id} is open at ${short(head)}`, "the head is verified and published", change.url);
+  return next("10 Babysit", `Arm the Monitor on: node ${path.join(HERE, "pr-wait.mjs")} ${change.id} --repo ${s.config.repo} --until green`);
+}
+
+// ---- review ----
+
+const ROUNDS = "round\thead\tmodel\tverdict\tusage";
+const SEVERITIES = ["blocker", "should", "nit"];
+const OUTCOMES = ["open", "fixed", "disputed", "declined", "resolved", "needs-human"];
+const UNSETTLED = ["open", "disputed", "needs-human"];
+const REVIEW_LINE = /^Reviewed with review-loop: /;
+
+// The rows of a TSV ledger without its header, or [] when there is no file.
+function ledgerRows(file, header) {
+  const rows = existsSync(file) ? lines(readFileSync(file, "utf8")).filter((l) => l.trim()).map((l) => l.split("\t")) : [];
+  return rows[0]?.[0] === header ? rows.slice(1) : rows;
+}
+
+// The PR body with exactly this review line (null: none), above the attribution line, else above the footer.
+function withReviewLine(body, line) {
+  const kept = lines(body).filter((l, i, all) => !REVIEW_LINE.test(l) && !(l === "" && REVIEW_LINE.test(all[i - 1])));
+  if (!line) return kept.join("\n");
+  const attribution = kept.findLastIndex((l) => /^Created (with .+ )?in cstack\.$/.test(l));
+  const at = attribution >= 0 ? attribution : kept.lastIndexOf(footer());
+  kept.splice(at >= 0 ? at : kept.length, 0, line, "");
+  return kept.join("\n");
+}
+
+function review(s) {
+  const { round, head, model, verdict, usage = "not exposed" } = s.args;
+  if (!/^[1-9]\d*$/.test(round) || !/^[0-9a-f]{40}$/.test(head) || !/^\S+$/.test(model ?? "") || !["APPROVE", "CHANGES"].includes(verdict)) {
+    throw new UsageError("usage: unit-step.mjs review ... --round <n> --head <40-hex sha the reviewer judged> --model <reviewer model> --verdict APPROVE|CHANGES [--usage <text>]");
+  }
+  s.requireUnit();
+  s.requirePr();
+  const c = s.change(REVIEW);
+  const refuse = (then, findings) => s.stop(REVIEW, "unit-step.mjs", { code: 1, stderr: "" }, null, then, findings);
+  if (c.state !== "open") refuse(next(MERGE, `PR #${c.id} is ${c.state}. Run unit-step.mjs finish, which routes it.`), [{ check: "pr state", detail: `PR #${c.id} is ${c.state}` }]);
+  const at = gitOut(s.requireWorktree(), ["rev-parse", "HEAD"]);
+  if (c.head !== head || at !== head) {
+    refuse(next(REVIEW, "Nothing was recorded. A round counts only for the exact head it judged. Take the unit's HEAD through stages 5 to 8 if it is not published, then review the PR's head."), [{ check: "head", detail: `the review judged ${short(head)}, the PR is at ${short(c.head)} and the worktree at ${short(at)}` }]);
+  }
+
+  const found = path.join(s.store, `review-${s.unit}.tsv`);
+  const rows = ledgerRows(found, "id");
+  // The merge gate matches these cells exactly, so a misspelt one would hide a finding from it.
+  const bad = rows.filter((r) => !SEVERITIES.includes(r[2]) || !OUTCOMES.includes(r[5]));
+  if (bad.length) {
+    refuse(next(REVIEW, `Nothing was recorded. Correct ${found} (tab-separated: id, round, severity, location, claim, outcome, replies, evidence) and run review again.`), bad.map((r) => ({ check: `finding ${r[0]}`, detail: `severity must be ${SEVERITIES.join(", ")}, and outcome ${OUTCOMES.join(", ")}` })));
+  }
+  const unsettled = rows.filter((r) => r[2] !== "nit" && UNSETTLED.includes(r[5]));
+  const open = [...new Set(unsettled.map((r) => r[0]))];
+  if (verdict === "APPROVE" && open.length) {
+    refuse(next(REVIEW, `Nothing was recorded. Answer ${open.join(", ")} first (cstack:review-loop, section 4). An APPROVE cannot stand beside an unsettled blocker or should.`), unsettled.map((r) => ({ check: `finding ${r[0]}`, detail: `${r[2]} is ${r[5]}: ${r[4]}` })));
+  }
+
+  const file = path.join(s.store, `review-${s.unit}-rounds.tsv`);
+  const rounds = ledgerRows(file, "round");
+  const last = rounds.at(-1);
+  const cells = [round, head, model, verdict];
+  if (last?.slice(0, 4).join("\t") !== cells.join("\t")) {
+    if (Number(round) !== Number(last?.[0] ?? 0) + 1) {
+      refuse(next(REVIEW, "Nothing was recorded. A recorded round never changes. Record a new review as the next round, or repeat the last command exactly."), [{ check: "round", detail: `the last recorded round is ${last ? last.slice(0, 4).join(" ") : "none"}` }]);
+    }
+    rounds.push([...cells, usage.replace(/\s+/g, " ")]);
+    replaceFile(file, `${[ROUNDS, ...rounds.map((r) => r.join("\t"))].join("\n")}\n`);
+  }
+
+  // The round is on record before the PR says so. A line left from an earlier head goes when this one is not approved.
+  const line = verdict === "APPROVE" ? `Reviewed with review-loop: ${round} rounds with ${model}. Verdict: approved` : null;
+  if (lines(c.body).filter((l) => REVIEW_LINE.test(l)).join("\n") !== (line ?? "")) {
+    writeFileSync(bodyFile(s), withReviewLine(c.body, line));
+    const edit = s.forge("change", "edit", s.row.pr, "--body-file", bodyFile(s));
+    if (edit.code !== 0) s.stop(REVIEW, "forge.mjs change edit", edit, null, next(REVIEW, `Round ${round} is recorded, but the PR body is not updated. Run the same review command again. If it fails twice, settle as failed with kind github.`));
+  }
+  Object.assign(s.report, { pr: c.id, sha: head, review: { round: Number(round), verdict, open, file } });
+  const did = `review round ${round} by ${model} at ${short(head)}: ${verdict}`;
+  if (line) {
+    s.pass(REVIEW, did, "no blocker or should is open", file);
+    return next(MERGE, "Run unit-step.mjs finish.");
+  }
+  const then = open.length
+    ? next("5 Implement", `Run cstack:repair with source review for the agreed ones of ${open.join(", ")}. A dispute open after two replies, or a spent budget (limits.review_rounds), is settled as needs a decision.`)
+    : next(REVIEW, "The reviewer did not approve, though no blocker or should is open. Run one more round with your answers while limits.review_rounds allows. Budget end is not approval.");
+  const evidence = `${file}: ${open.join(", ") || "none"} open`;
+  s.log(REVIEW, did, then.action, evidence, `back to ${then.stage}`);
+  s.done(REVIEW, "fail", evidence);
+  s.report.ok = false;
+  return then;
 }
 
 // ---- finish ----
@@ -495,7 +680,7 @@ function mergeRoute(findings, c, send) {
   if (has("pr state", "merge", "config")) return bad;
   if (has("ledger")) return { kind: null, then: next("6 Verify", "The PR head is not the verified SHA. Fast-forward the worktree to it (cstack:merge-gate), then stage 6. If that fails: failure pr_violation.") };
   if (has("base") || (has("merge state") && ["behind", "conflict"].includes(c.merge))) return { kind: null, then: next(SYNC, "The base moved. Run unit-step.mjs ship, which syncs first.") };
-  if (has("review")) return { kind: null, then: next("10b Review", "Run cstack:review-loop on this head.") };
+  if (has("review")) return { kind: null, then: next(REVIEW, "Run cstack:review-loop on this head.") };
   if (has("reviews", "required checks") || findings.some((f) => f.check.startsWith("check "))) return { kind: null, then: next("10 Babysit", "Return to cstack:babysit-pr for the failing checks or requested changes.") };
   if (has("merge state") && c.merge === "unknown") return { kind: null, then: next(MERGE, "The forge is still computing the merge state. Run finish again, at most twice, then failure pr_violation.") };
   if (only && has("autonomy", "no checks")) return { kind: null, then: next(SETTLE, "Only a person may merge this. Settle as merge-ready, verdict Ready to merge (cstack:settle).") };
@@ -508,7 +693,7 @@ function mergeRoute(findings, c, send) {
 // Post one outcome comment, built from the template in cstack:settle, through settle.mjs.
 function settleAs(s, outcome, state, lines) {
   const file = path.join(s.store, `comment-${s.unit}-${outcome}.md`);
-  writeFileSync(file, `${lines.join("\n")}\n\n${readFileSync(path.join(ROOT, "templates/footer.md"), "utf8").trim()}\n`);
+  writeFileSync(file, `${lines.join("\n")}\n\n${footer()}\n`);
   const r = s.gate("settle.mjs", [s.args.issue, "--state", state, "--comment-file", file, "--repo-dir", s.root]);
   if (r.code !== 0) s.stop(SETTLE, "settle.mjs", r, null, next(SETTLE, "Run finish again: it repeats only what is missing. If it fails twice, report the error. Never settle the unit as failed."));
   s.pass(SETTLE, `settled issue #${s.args.issue} as ${outcome}`, `the outcome of PR #${s.row.pr}`, `gate settle: approved, ${file}`);
@@ -526,8 +711,7 @@ function mergedAs(s, c) {
 
 function finish(s) {
   s.requireUnit();
-  const pr = s.row.pr;
-  if (!pr) throw new UsageError(`unit ${s.unit} has no PR recorded; run cstack:file-pr first`);
+  const pr = s.requirePr();
   let c = s.change(MERGE);
   s.report.pr = c.id;
   let mergeSha = c.state === "merged" ? mergedAs(s, c) : null;
@@ -586,12 +770,12 @@ function finish(s) {
 }
 
 await main(async (argv) => {
-  const args = parseArgs(argv, { flags: ["json"], options: ["repo-dir", "issue", "run", "unit", "base"] });
+  const args = parseArgs(argv, { flags: ["json"], options: ["repo-dir", "issue", "run", "unit", ...Object.keys(OWN)] });
   const [command, ...rest] = args._;
-  const steps = { start, profile: profileStep, ship, finish };
+  const steps = { start, profile: profileStep, ship, pr, review, finish };
   if (!Object.hasOwn(steps, String(command)) || !args["repo-dir"] || !/^[1-9]\d*$/.test(args.issue) || (args.run && !args.unit)) throw new UsageError(USAGE);
   if (rest.length && command !== "profile") throw new UsageError(`unexpected arguments: ${rest.join(" ")}`);
-  if (args.base && command !== "start") throw new UsageError("--base belongs to start");
+  for (const [option, owner] of Object.entries(OWN)) if (args[option] && command !== owner) throw new UsageError(`--${option} belongs to ${owner}`);
   const s = new Step(command, args);
   s.report.ok = true;
   try {

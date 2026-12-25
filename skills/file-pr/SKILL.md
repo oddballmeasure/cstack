@@ -17,9 +17,17 @@ This is stage 9 of the unit flow (`docs/unit-flow.md`). `cstack:unit` calls it a
 - The verified head SHA (the ledger row that `orch ledger check` accepts).
 - The proof: what the verifier and the gates observed. See **Proof line**.
 
-## 1. Reuse an open PR
+Inside `cstack:unit`, `gates/unit-step.mjs` does the mechanical part. `ship` already looked for an open PR, so skip step 1. Do step 2, write the title and body (step 3), then run this instead of steps 4 and 5:
 
-When `unit-step.mjs ship` just returned `change: null`, no open PR exists. Go to step 2.
+```bash
+node <root>/gates/unit-step.mjs pr --repo-dir <repo> --issue <N> [--run <slug> --unit <unit>] --title '<title>'
+```
+
+It refuses a head that the ledger does not approve or that `ship` did not publish. It checks the first line, the proof line and the footer of `<store>/pr-body-<unit>.md`, opens the PR or reuses the open one, applies the gate of step 5, records the PR and logs the stage. A reused PR whose body already starts with `Closes #<N>` keeps its body. Keep apostrophes out of the title. You can write the body file and run this command in one message, the file first.
+
+Steps 1, 4 and 5 are for a takeover with no issue, for one in the person's own worktree, and for a new PR that a person asked for after they closed the old one.
+
+## 1. Reuse an open PR
 
 Look for an open PR from this branch into the base before you write anything:
 
@@ -39,7 +47,7 @@ Read `git -C <worktree> diff origin/<base_branch>...HEAD --stat` and the full di
 
 ## 3. Write the title and body
 
-**Title.** PR titles usually become merge commit messages. Follow the repo's conventions. Read recent merged titles with `node <root>/gates/forge.mjs changes merged --limit 10`. Say why the change matters, not how it works.
+**Title.** PR titles usually become merge commit messages. Follow the repo's conventions. Recent merged titles are in `pr_text.titles` from `unit-step.mjs ship`. Outside a unit, read them with `node <root>/gates/forge.mjs changes merged --limit 10`. Say why the change matters, not how it works.
 
 - Bad: `perf(server): negotiate permessage-deflate on the websocket`
 - Good: `perf(server): cut websocket frame size by 70%+ with gzipping`
@@ -74,7 +82,7 @@ Created with <model> in cstack.
 
 **Attribution line.** `Created with <model> in cstack.` Use the model name the harness reports for this session. Add each subagent model that wrote part of the change, from config `models.code`, for example `Created with Claude Opus 5.5 and opus (implementer) in cstack.` When the model identity is unknown, write `Created in cstack.` Do not guess a model.
 
-**Footer.** The last line of the body is the badge line from `<root>/templates/footer.md`, copied exactly.
+**Footer.** The last line of the body is the badge line from `<root>/templates/footer.md`, copied exactly. `pr_text.footer` holds it.
 
 **Secrets.** Before you submit, read the title and body for tokens, keys, private hostnames, emails and internal links. Remove them.
 

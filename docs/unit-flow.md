@@ -14,7 +14,9 @@ A **unit** is one piece of work that ends as one PR. `cstack:unit` drives it. Th
 | Worktree | `~/.local/state/cstack/worktrees/<owner>-<repo>/<branch with / replaced by ->`. Create it only with `gates/isolate.mjs`; `--resume` checks an existing one again. A checkout of the branch anywhere else is not the unit's, and `unit-step.mjs` never adopts or removes it. A new branch starts at the fetched `origin/<base_branch>`, or at the local base branch when there is no `origin` remote. |
 | Intake | `<store>/intake-<unit>.json` (one per unit, so a program store can hold many). Format: header of `gates/check-intake.mjs`, example in `templates/intake.json`. |
 | Verdict | `<store>/verdict-<unit>-<sha12>.json`. Format: header of `gates/check-verdict.mjs`. |
-| Review ledger | `<store>/review-<unit>-rounds.tsv` and `<store>/review-<unit>.tsv`, kept by `cstack:review-loop`. |
+| Profile entries | `<store>/profile-<unit>/batch-<n>.json`, each saved by its explorer through `gates/record-profile.mjs`. Every new cut of the batches, and an approved profile, removes them. |
+| Review ledger | `<store>/review-<unit>-rounds.tsv`, written by `unit-step.mjs review`, and `<store>/review-<unit>.tsv`, the findings as the coordinator graded them (`cstack:review-loop`). |
+| PR body | `<store>/pr-body-<unit>.md`, written by the coordinator before `unit-step.mjs pr`. |
 | Feedback | `<store>/feedback-<unit>.md`. Append-only. The latest section is what the implementer must act on. |
 | Decision log | `<store>/decisions.tsv` via `cstack:show-me-your-work`. One row per stage transition and per failed gate. |
 | Run record | `<store>/run.json`, written by `cstack:program`, `cstack:full-send` or `cstack:full-stop`. Per-run `autonomy` and `parallel`. Read them with `gates/run-settings.mjs --store <store>`. |
@@ -63,11 +65,13 @@ Isolate runs before profile and intake, so explorers and planners read code only
 | Command | Stages | Stops when |
 |---|---|---|
 | `start` | resume check, 0, 1, 2, the check of 3 | the PR already merged, the issue was reopened after that, the branch is someone else's, the worktree is in a rebase or off its branch, a gate fails, or the profile check is done |
-| `profile` | the merge, the hashes and the gate of 3 | the profile is not complete |
+| `profile` | the merge of the recorded entries, the hashes and the gate of 3 | the profile is not complete |
 | `ship` | 7, 8, the search for an open PR | the ledger does not approve HEAD, the sync made a new HEAD or conflicts, or publish fails |
+| `pr` | 9, with the title and body the coordinator wrote | the ledger does not approve HEAD, HEAD is not published, the body lacks a required line, a person closed the recorded PR, or the forge does not then show one open PR at the verified head |
+| `review` | the record of one 10b round the coordinator has judged | the head is not the PR's, the round is not the next one, or the verdict is `APPROVE` while a blocker or should is open, disputed or needs-human |
 | `finish` | 11, 12 (outcomes merged and merge-ready) | the merge gate does not pass, or auto-merge is on under `stop` |
 
-Each stage still runs its own gate as its own process, and the gate decides. The script writes no ledger row, and it merges only through `check-merge.mjs`, with `--merge` only when `run-settings.mjs` reports `send`. `ship` never follows stage 6 by itself: the coordinator reads the verdict first. The script logs a row for each stage and is safe to run again after a crash. The header of the file gives the JSON it prints.
+Each stage still runs its own gate as its own process, and the gate decides. The script writes no ledger row, and it merges only through `check-merge.mjs`, with `--merge` only when `run-settings.mjs` reports `send`. `ship` never follows stage 6 by itself: the coordinator reads the verdict first. `review` records what a reviewer said and never approves by itself: `check-merge.mjs` still reads the ledger files and decides. The script logs a row for each stage and is safe to run again after a crash. The header of the file gives the JSON it prints.
 
 ## Subagents
 
@@ -75,7 +79,7 @@ Each stage still runs its own gate as its own process, and the gate decides. The
 |---|---|---|---|
 | Implementer | `cstack-worker` | `code` | inside the unit worktree; it never sees the hidden suite |
 | Verifier | `cstack-verifier` | `judge` | same worktree, read-only; it never wrote this code |
-| Explorer | `cstack-explorer` | `gather` | read-only, for profile and how |
+| Explorer | `cstack-explorer` | `gather` | read-only, for profile and how; saves profile entries through `record-profile.mjs` |
 | Reviewer | `cstack-reviewer` | `review`, never the same model as `code` | read-only, fresh per round, step 10b (`cstack:review-loop`) and `cstack:council` |
 
 The unit skill is the coordinator. It never edits product code itself. Every implementer and verifier brief includes: the absolute path of the `cstack` mode skill (read it first), the worktree path, the ticket or unit, requirement ids and text, lane ids, the feedback file path, and the exact gate the work must pass.
@@ -107,7 +111,8 @@ Every comment and PR body ends with the badge line from `templates/footer.md`. R
 | `gates/publish.mjs <worktree> --store <dir> --unit <id>` | Refuse unless `units.tsv` records the branch for the unit and for no other unit, and the ledger approves HEAD. A suite unit (`E2E` or `E2E-<name>`) must have track `e2e`. `program-final` is never published. Then push with `--force-with-lease` pinned to the observed remote head, and confirm the remote SHA equals local HEAD. |
 | `gates/ci-log.mjs <pr> [--rerun]` | Failed required or other checks on the PR head with a bounded log tail each (Actions job logs, else the check's output summary). Marks each `project` or `infra` (`gates/lib/ci-infra.mjs`) and names the action: `repair`, `rerun` (re-run once with `--rerun`, after the failed run completes), `wait` (the run is still going) or `needs-human` (reason `CI infrastructure`). The local forge's failures are always `project`. |
 | `gates/profile-diff.mjs <repo> [--write]` | Tracked files whose sha256 changed against `.cstack/profile.json`. |
-| `gates/unit-step.mjs start\|profile\|ship\|finish` | Run consecutive mechanical stages through their gates and return where judgment starts (**Mechanical stages**). |
+| `gates/record-profile.mjs --store <dir> --unit <id> --batch <n> --entries '<json>'` | Save one explorer's profile entries. Accepts exactly one valid entry for each file of that batch. |
+| `gates/unit-step.mjs start\|profile\|ship\|pr\|review\|finish` | Run consecutive mechanical stages through their gates and return where judgment starts (**Mechanical stages**). |
 
 ## Under orchestrate (Phase 5)
 
