@@ -1,6 +1,6 @@
 ---
 name: daemon
-description: "One polling tick of the cstack daemon for this repo: preflight once, drain finished workers, judge merges with post-merge CI, settle orphans through resume-run, requeue retryable failures, then launch the oldest ready issues as Level B workers. The host service runs it every 10 minutes when something is due."
+description: "Use for /cstack:daemon, or when the cstack host service starts a tick. Works the repo's ready issues unattended, one polling tick per run."
 argument-hint: "(no arguments; one tick)"
 disable-model-invocation: true
 ---

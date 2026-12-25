@@ -1,6 +1,6 @@
 ---
 name: council
-description: "Use when a change or a design needs three independent opinions with scores: the final review of a cstack program, a contested design, or a human asking for a \"council\" or \"three reviewers\". Three read-only reviewers on three different Claude models each score the work out of 10 per round. You synthesize findings and disagreements, fight scope, and put a Council review table in the PR body."
+description: "Use when a change or a design needs three independent, scored opinions: a \"council\", \"three reviewers\", the final review of a cstack program, or a contested design."
 argument-hint: "[<pr-number> | <path> | <question>]"
 ---
 

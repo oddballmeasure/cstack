@@ -1,6 +1,6 @@
 ---
 name: status
-description: "Use when the human asks how a cstack run is going, or when cstack:orchestrate closes a run. Gives one short report under 150 words: the frontier, units by state, the verification ledger, and each item waiting on the human with what to decide and a recommended choice. Also for /cstack:status <slug>."
+description: "Use when the user asks how a cstack run is going, or when cstack:orchestrate closes a run."
 argument-hint: "[<slug>]"
 ---
 
@@ -39,6 +39,6 @@ Five parts, in this order:
 
 - Plain words. No jargon the human did not use first. Name a unit by its issue title, with the id after it.
 - Under 150 words in total. Cut the frontier and ledger to one line each before you cut a waiting item.
-- One fact per sentence. No hedging, no filler, no em dashes.
+- Plain, natural sentences. No hedging, no filler, no em dashes.
 - Every waiting item ends with "Recommend: <choice>." Never hand the human a check you could run.
 - If nothing waits on the human, say so in one line.

@@ -1,6 +1,6 @@
 ---
 name: architect
-description: "Use when cstack faces a one-way door (a public interface, an on-disk format, a module boundary several units build on), for example while cstack:plan cuts units. Sketches types, signatures and module structure with not-implemented bodies, runs cstack:arena for at least two structurally distinct candidates, and returns one synthesized sketch plus a rationale. Also for /cstack:architect."
+description: "Use when cstack must design a one-way door before code: a public interface, an on-disk format, or a module boundary that several units build on."
 argument-hint: "<task> [--run <slug>] [--checkpoint]"
 ---
 
@@ -13,10 +13,6 @@ Sketch types, function signatures, class shapes and module boundaries with `not 
 Read the [cstack mode skill](../cstack/SKILL.md) first. Read config `models` per its **Config** section, which also defines `<root>` and `<repo>`.
 
 Under `cstack:plan`, the output is a design package that becomes the first unit, not code. Phase D then belongs to that unit's worker. Write the package to `<store>/architect/<topic>/` when a run store exists (`--run <slug>` sets `<store>` to `<repo>/.cstack/runs/<slug>/`), else to `/tmp/cstack-architect/<topic>/`.
-
-## Start
-
-Open a TodoWrite list with one entry per phase before you start: 1 Ground, 2 Sketch, 3 Agree, 4 Implement, 5 Scrap.
 
 ## Phase A: Ground the problem
 

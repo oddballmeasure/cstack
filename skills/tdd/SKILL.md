@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: "Use when a cstack ticket fixes a bug or adds behaviour with a clear, cheap local test path, or when the user asks for TDD, a failing test, or a regression test. Write the failing test first, see it fail for the right reason, fix, see it pass. Skip when the test path is unclear, expensive, or integration-heavy, and use cstack:prove instead."
+description: "Use when a cstack ticket fixes a bug or adds behaviour with a clear, cheap local test path, or when the user asks for TDD, a failing test or a regression test."
 ---
 
 <!-- Adapted from pstack skills/tdd/SKILL.md @ 519d36a (MIT, Lauren Tan). -->

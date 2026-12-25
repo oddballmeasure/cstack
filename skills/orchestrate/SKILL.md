@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: "Use when cstack must run a planned program of units to the end, for example at step 5 of a program run after cstack:plan. Coordinates every unit in units.tsv: picks ready units in dependency order, runs them in-session (5 units or fewer, parallel 1) or as detached headless workers under systemd-run (a rolling window of config parallel), drains the inbox, restarts a dead worker once, re-queues usage-limited units after the reset, runs cstack:post-merge-ci after each merge, and never ends its turn while units are in flight."
+description: "Use when cstack must run a planned program of units to the end, for example at step 5 of a program run, after cstack:plan."
 argument-hint: "--run <slug>"
 ---
 
@@ -69,7 +69,6 @@ Log the choice: `<log> "orchestrate" "level <A|B>" "<n> units, parallel <p>" "<s
 2. Write standing orders once, before any launch: `<orch> standing add "<line>"` for each run-wide constraint (autonomy, forbidden paths, anything the human said). Workers read them through `cstack:unit`.
 3. `<orch> frontier set --repo <repo>`.
 4. Park each named gate that is not parked yet: for every `hold <unit> on gate <id> (unparked)` line from `<worker> next --store <store>`, run `<orch> gate park <id> --question "<Question line of ## Gate <id> in plan.md>" --options "approve|reject" --default reject`. The default is reject, so no default ever releases a checkpoint. H2 keeps its default approve: it is a recommendation, and headless sessions cannot resolve either gate. Park each id once. Never park a gate that is already resolved: that would reopen it.
-5. Create the TodoWrite list: `Launch`, `Drain`, `Land`, `Close`.
 
 ## Level A loop
 

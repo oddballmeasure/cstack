@@ -1,6 +1,6 @@
 ---
 name: full-send
-description: "Run one cstack unit or a whole program unattended to a merged result, with autonomy send for this run only: merge through the merge gate, --force-with-lease on the run's own branches, any test method proof needs. Use for /cstack:full-send <issue number | guideline text or path>."
+description: "Use for /cstack:full-send with an issue number or a guideline. Runs one unit or a whole program unattended to a merged result."
 argument-hint: "<issue number> | <guideline text or path> [--slug <s>] [--parallel=N]"
 disable-model-invocation: true
 ---

@@ -1,6 +1,6 @@
 ---
 name: no-comments
-description: "Use this skill whenever the user asks to strip, cut, clean up or remove comments from code or a diff, or says comments should be rare, including pasted code. Do not edit the comments yourself. This skill sends the code to the plugin's comment-sicko agent, which deletes narration, banners, commented-out code and workaround essays, keeps legal headers, vendor-quirk notes and public API docs, and marks guilty code MUST KILL. It audits the kills, never changes application logic in the cleaned code, and offers a type, test or lint for each \"do not remove\" constraint."
+description: "Use when the user asks to strip, cut, clean up or remove comments from code or a diff, also pasted code, or says that comments should be rare."
 argument-hint: "[<paths> | <diff>]"
 ---
 

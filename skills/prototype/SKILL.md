@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: "Use when cstack hits a factual fork that running something can settle (behaviour, timing, an API's output, a layout), instead of asking the human, for example while cstack:plan settles open questions. Builds throwaway variants in a scratch directory outside the repo, observes each one, and returns the decision with the evidence. Never ships code."
+description: "Use when cstack hits a factual fork that running something can settle (behaviour, timing, an API's output, a layout), instead of asking the user."
 argument-hint: "<question>"
 ---
 

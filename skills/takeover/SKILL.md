@@ -1,6 +1,6 @@
 ---
 name: takeover
-description: "Use when the human asks to take over a PR, a branch, or another agent's unfinished thread, or asks for a \"takeover\". Finishes the original goal on a cstack branch that keeps the original commits and contributor credit, refreshes it with cstack:modernize, proves it with cstack:prove and cstack:verify-head, then files and babysits the PR. Merges only through cstack:merge-gate."
+description: "Use when the user asks to take over a PR, a branch or another agent's unfinished thread (\"takeover\"). A paused or dead cstack run goes to cstack:resume-run."
 argument-hint: "<pr-number | branch | transcript or run path>"
 ---
 

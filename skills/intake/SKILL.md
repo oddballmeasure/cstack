@@ -1,6 +1,6 @@
 ---
 name: intake
-description: "Use when a cstack unit reaches intake (stage 4) for a GitHub issue. Decides whether cstack takes the issue (feature, bug, chore, question, reject, needs_human) and, if so, splits it into 1 to 4 tickets in dependency order, each requirement covered exactly once, with target files taken from the repo profile. Writes <store>/intake-<unit>.json that must pass gates/check-intake.mjs."
+description: "Use when a cstack unit must classify a GitHub issue and split it into tickets (unit stage 4)."
 ---
 
 <!-- Based on Cardinal's orchestrator (oddballmeasure/cardinal, skills/orchestrator/SKILL.md and roles/orchestrator.py, same owner). -->
@@ -93,7 +93,6 @@ Do this once per distinct behaviour.
 - `target_files` are profiled paths. A file the ticket creates gets the `new:` prefix, for example `new:test/store-json.test.mjs`. Never target a `paths_hidden` path.
 - Each ticket stands alone. The title names the task. Its requirements carry the observable acceptance.
 - For a code change, plan a test at the application's boundary (HTTP, CLI, or browser, or the public API for a library) and list the test file as a target. A documentation-only ticket needs no test. Do not plan tests that only assert document strings.
-- Do not edit files.
 
 ## Report
 
