@@ -37,8 +37,6 @@ These rules bind every cstack skill and every subagent.
 
 ## Triggers
 
-In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf file you read this session.
-
 - Any prose surface, your reply included. Apply `cstack:unslop`. Write the reply per **Writing the reply**.
 - Docs, ADRs, readmes, PR descriptions, or commit messages. Apply `cstack:technical-writing`.
 - Long, autonomous, or multi-phase work, or work the human reviews later. Keep a decision trail with `cstack:show-me-your-work`. Commit it when the stakes need an audit record.
@@ -85,7 +83,7 @@ In your reply, name each principle that shaped a decision and the choice it chan
 
 ## Principles
 
-Read the leaf file in full before you cite or apply a principle.
+Read the leaf file in full before you apply a principle.
 
 **Core**
 
