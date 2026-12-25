@@ -163,7 +163,7 @@ Spawn with the `Agent` tool.
 
 Write the reply clean as you draft it. A cleanup pass does not remove these patterns.
 
-- Short declarative sentences. One thought per sentence.
+- Plain, natural sentences.
 - Label each claim with its evidence in the same sentence: measured, inferred, or guess. A prediction or an unseen cause is a guess.
 - No em dashes. Use a period, a comma, or parentheses. Do not use a colon to join two clauses. A colon before a list is fine.
 - Terse does not mean incomplete. Keep details, tradeoffs, choices, and open decisions.

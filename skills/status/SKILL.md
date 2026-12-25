@@ -39,6 +39,6 @@ Five parts, in this order:
 
 - Plain words. No jargon the human did not use first. Name a unit by its issue title, with the id after it.
 - Under 150 words in total. Cut the frontier and ledger to one line each before you cut a waiting item.
-- One fact per sentence. No hedging, no filler, no em dashes.
+- Plain, natural sentences. No hedging, no filler, no em dashes.
 - Every waiting item ends with "Recommend: <choice>." Never hand the human a check you could run.
 - If nothing waits on the human, say so in one line.

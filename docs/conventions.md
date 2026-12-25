@@ -38,8 +38,8 @@ Every skill, agent, hook and script in this repo follows these rules. The L0 lin
 
 ## Prose
 
-- ASD-STE100 style about 80% of the time: short sentences, active voice, one instruction per sentence, imperative for procedures.
-- Complex technical decisions can use longer explanation.
+- Procedures (numbered steps, runbooks, command instructions) follow ASD-STE100: one instruction per sentence, short, active, imperative.
+- Reports, PR text, issue comments, explanations and ADRs use plain, natural sentences.
 - Run new prose through `cstack:unslop`.
 
 ## Config
