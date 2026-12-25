@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: "Use when a merged cstack revision should be deployed with the repo's committed deploy.sh and deploy.json, after a unit or program merges, or when the human asks to deploy a merge commit. Runs the committed script once (local or ssh, per config deploy), then polls health until healthy or timed out. A person approves every deploy unless config deploy.auto is true."
+description: "Use when a merged cstack revision should be deployed with the repo's committed deploy.sh, or when the user asks to deploy a merge commit."
 argument-hint: "<merge sha> | <PR number>"
 ---
 

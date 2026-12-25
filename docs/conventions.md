@@ -10,9 +10,11 @@ Every skill, agent, hook and script in this repo follows these rules. The L0 lin
 
 ## Frontmatter
 
-- Required: `name` and `description`. The description is 1024 characters or fewer. **[lint]**
+- Required: `name` and `description`. **[lint]**
+- A description is at most 200 characters, or up to 260 where two skills would otherwise be confused. The lint fails above 260. **[lint]**
+- A description starts with its trigger: "Use when …", or "Use for /cstack:<name>" for a user-only skill. It keeps the words a person would really type. What the skill does inside (stages, file names, gates) belongs in the body. Claude Code gives the whole skill list one size budget, and a description that gets cut off triggers less well.
 - User-only entry skills (`program`, `full-send`, `full-stop`, `setup-cstack`, `scout`, `daemon`, `reflect`, `correct`, `eval-skill`) set `disable-model-invocation: true`.
-- Chainable skills keep model invocation on. Their description starts with a narrow trigger, for example "Use when a cstack unit needs to …".
+- Chainable skills keep model invocation on. Their trigger is narrow, for example "Use when a cstack unit needs to …".
 - No Cursor-only keys (`icon`, `color`). **[lint]**
 - An agent's `effort` is `low`, `medium`, `high`, `xhigh` or `max`. **[lint]** The unit's subagents set it: `medium` for the worker, verifier and reviewer, `low` for the explorer. So a session at a higher level does not raise the cost of its helpers. In Claude Code, `CLAUDE_CODE_EFFORT_LEVEL` still overrides it.
 
@@ -21,6 +23,14 @@ Every skill, agent, hook and script in this repo follows these rules. The L0 lin
 - Name another skill as `cstack:<name>`. Every such name must exist in `skills/`. **[lint]**
 - Relative markdown links must resolve. **[lint]**
 - A skill's own references are linked as `references/<file>.md`.
+
+- A skill that keeps an audit trail names `cstack:show-me-your-work` and does not restate the log's columns.
+
+## Hooks
+
+- A hook matches parsed `tool_input` fields, not the raw input text: `file_path` and `path` for Read, Edit, Write, Grep and Glob, and `command` for Bash. In a `PreToolUse` hook, exit code 2 blocks the call. The payload carries `agent_id` for subagent calls.
+- A hook does not match Agent or Skill input against paths, because a brief that only mentions a path is not an access. The guard reads only the Agent call's `run_in_background`.
+- The guard's Bash check is heuristic, so hidden suites also need filesystem isolation.
 
 ## Adapted material
 
@@ -37,8 +47,8 @@ Every skill, agent, hook and script in this repo follows these rules. The L0 lin
 
 ## Prose
 
-- ASD-STE100 style about 80% of the time: short sentences, active voice, one instruction per sentence, imperative for procedures.
-- Complex technical decisions can use longer explanation.
+- Procedures (numbered steps, runbooks, command instructions) follow ASD-STE100: one instruction per sentence, short, active, imperative.
+- Reports, PR text, issue comments, explanations and ADRs use plain, natural sentences.
 - Run new prose through `cstack:unslop`.
 
 ## Config

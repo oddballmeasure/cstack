@@ -1,6 +1,6 @@
 ---
 name: settle
-description: "Use when a cstack unit claims its issue (unit stage 1) or reaches an outcome (stage 12, or any failure): sets the single state label and posts the outcome comment once, through gates/settle.mjs. Holds the fixed comment prefixes and the failure inbox entry."
+description: "Use when a cstack unit claims its issue, or reaches an outcome (merged, merge-ready, needs a decision, not taken, failed) that the issue's label and comment must show."
 ---
 
 # Settle

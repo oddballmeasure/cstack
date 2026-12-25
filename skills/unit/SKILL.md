@@ -1,6 +1,6 @@
 ---
 name: unit
-description: "Use when the user asks cstack to work one GitHub issue end to end, or when the cstack orchestrator hands it a unit. Coordinates the 13 unit stages from preflight to settle: claim, isolate, profile, intake, implement, verify, sync, publish, PR, babysit, merge gate. Subagents write and verify the code. Gates decide every stage. Invoke as /cstack:unit <issue-number>, or with --run <slug> --unit <id> under orchestrate."
+description: "Use when the user asks cstack to work one GitHub issue end to end (/cstack:unit <issue-number>), or when the cstack orchestrator hands it a unit."
 argument-hint: "<issue-number> [--run <slug> --unit <id>]"
 ---
 
@@ -15,11 +15,10 @@ Read the cstack mode skill first: `<root>/skills/cstack/SKILL.md`, in one messag
 ## Rules
 
 - **You never edit product code.** Implementers and verifiers are subagents. You run gates, write briefs, feedback, PR bodies and comments, and keep the run store.
-- **Gates decide.** A subagent's report is a model claim. Move to the next stage only on a gate's exit code and output that you observed.
-- **Do not end your turn while work is pending.** Spawn every subagent with `run_in_background: false` and wait for its result in the foreground. While the PR is pending, stay on the Monitor until pr-wait exits. If you end the turn early, nobody wakes you and the unit stops. Under `claude -p` the end of the turn also ends the process, and every subagent it started dies with it.
+- **Gates decide.** Move to the next stage only on a gate's exit code and output that you observed.
+- **Do not end your turn while work is pending.** If you do, nobody wakes you and the unit stops. Spawn every subagent with `run_in_background: false`. While the PR is pending, stay on the Monitor until pr-wait exits.
 - **Gates that run tests or git need time.** Run `check-commit.mjs`, `check-verdict.mjs`, `run-e2e.mjs` and `<step>` in the foreground with the maximum timeout your Bash tool states.
 - **A new commit voids the verdict.** Stage 6 runs again on the new HEAD before stage 8.
-- **Bound every loop** with config `limits`. Hitting a limit is a classified failure.
 - **Few requests.** Every request reads the whole conversation again. Put calls that do not need each other's results in one message: reads, spawns, a log row with the next stage's first call. A gate's result is still read before anything that depends on it.
 - **Commands the allowlist accepts.** One command per Bash call, with literal absolute paths. No shell variable, no `$?`, no loop, no heredoc, no `cd <dir> && ...`. Never name a hidden path. Write files with the Write tool. **Refused shapes** in the harness notes gives the form to run instead, and the command that lists the tracked files.
 - **A refused command is one refused command.** Yours or a helper's, it never fails the unit by itself. The stage skill says what to do.
@@ -76,29 +75,6 @@ Read any other skill only when a route sends you to it: `repair`, `sync-base`, `
 
 Do not run the gates of these stages by hand, and do not log their rows again.
 
-## Stage list
-
-Create this TodoWrite list at the start, one item per stage, verbatim:
-
-```
-0 Preflight
-1 Claim
-2 Isolate
-3 Profile
-4 Intake
-5 Implement
-6 Verify
-7 Sync
-8 Publish
-9 PR
-10 Babysit
-10b Review
-11 Merge gate
-12 Settle
-```
-
-Mark a stage `in_progress` when you start it and `completed` when its gate passes. Mark a skipped stage completed and rename it `<n> <Stage> (skip: <reason>)`, for example `3 Profile (skip: profile current)`. When a back edge sends the unit to an earlier stage, set that stage and every later one back to `pending`.
-
 ## Decision log
 
 Keep `<store>/decisions.tsv` with `cstack:show-me-your-work`. `<step>` writes the rows for the stages it runs. Write the others yourself, one per stage transition and one per failed gate:
@@ -116,8 +92,7 @@ If the log already has rows from another run, write a `start` row first, as `cst
 1. Read the last rows of `<store>/decisions.tsv`.
 2. Run the stage 5 gate on HEAD once, as `next` says. A failed attempt can leave a commit with a trailer. If the gate fails, the newest ticket is not done.
 3. When `resume.intake` is false, `next` sends you to stage 3 or 4 first. When it is true, a stale profile no longer matters. Skip each ticket in `resume.tickets`. Never redo a passed gate unless HEAD changed since it passed. Step 10b passed if `<store>/review-<unit>-rounds.tsv` has an `APPROVE` round at HEAD and `<store>/review-<unit>.tsv` has no `open` blocker or should.
-4. Resume at the first stage whose gate has not passed for the current HEAD. Mark the earlier stages completed in the TodoWrite list.
-
+4. Resume at the first stage whose gate has not passed for the current HEAD.
 ## Procedure
 
 ### 0 to 3: start
@@ -136,7 +111,7 @@ One call runs these stages in order and stops at the first that fails:
 
 Read `standing` and obey every line. Put each line in every worker and verifier brief under FORBIDDEN or CONTEXT.
 
-Isolate comes before profile and intake on purpose. Every explorer and planner from here on reads code only inside `<wt>`, where the hidden suite is not on disk. The main checkout still holds it.
+Every explorer and planner from here on reads code only inside `<wt>`, where the hidden suite is not on disk. The main checkout still holds it.
 
 ### 3 Profile
 
@@ -168,7 +143,7 @@ Route by `classification`:
 
 Owner: `cstack:implement-ticket`, one ticket at a time in `depends_on` order from the intake. Skip each ticket whose trailer is on the branch.
 
-For each ticket, run `cstack:implement-ticket`. It spawns the plugin's `cstack-worker` agent inside `<wt>` and writes the brief. Pass it the unit's values: `<repo>`, `<store>`, `<wt>`, the unit id, the issue `<N>` and the ticket id. The worker never sees the hidden suite.
+For each ticket, run `cstack:implement-ticket` with the unit's values: `<repo>`, `<store>`, `<wt>`, the unit id, the issue `<N>` and the ticket id.
 
 Gate after each ticket:
 
@@ -176,7 +151,7 @@ Gate after each ticket:
 node <root>/gates/check-commit.mjs <wt> --base <base> --unit <unit> --issue <N> [--inherited <sha>]
 ```
 
-On a takeover branch, `--inherited <sha>` exempts the original commits from the trailer rule. Take `<sha>` only from the forge (`forge.mjs change view <taken-over pr> --json`, field `head`), or after a modernize rebase from the patch-id match the coordinator computes itself (`cstack:takeover`, step 2). Never take it from a file in the store or the worktree, or from a worker's report. A worker that runs this gate itself decides nothing. Pass the same flag to the commit gate in stage 7.
+On a takeover branch, `--inherited <sha>` exempts the original commits from the trailer rule. Step 4 of `cstack:implement-ticket` says where `<sha>` may come from. Pass the same flag to the commit gate in stage 7.
 
 - Pass: next ticket. After the last ticket: stage 6.
 - Fail: run `cstack:repair` with source `check-commit`, the ticket id, its attempt number and the gate findings. It counts against `limits.coder_attempts` per ticket. `retry <ticket>`: brief a fresh worker for the next attempt. `exhausted <kind>`: failure `<kind>` (`tests_failed`, `no_change`, or `base_conflict` for a SYNC ticket).
@@ -190,7 +165,7 @@ REPAIR, CI-REPAIR and SYNC tickets come back to this stage and pass the same gat
 
 Owner: `cstack:verify-head`. Skip if `<orch> ledger check <unit> <HEAD>` exits 0 (`skip: verified at <sha12>`).
 
-It runs the plugin's `cstack-verifier` agent (model `models.judge`) read-only in `<wt>`. The verifier never wrote this code. It writes `<store>/verdict-<unit>-<sha12>.json`. `cstack:verify-head` runs the gate, and the gate records its own result in the ledger. Confirm it from the gate's output (`PASS ledger: recorded approved for <unit> at <sha12>`):
+It spawns the verifier and runs the gate, and the gate records its own result in the ledger. Confirm it from the gate's output (`PASS ledger: recorded approved for <unit> at <sha12>`):
 
 ```bash
 node <root>/gates/check-verdict.mjs <wt> --verdict <store>/verdict-<unit>-<sha12>.json --base <base> --requirements <R ids> [--lanes <lane ids>] --store <store> --unit <unit>
@@ -225,37 +200,29 @@ Owner: `cstack:file-pr`. You write the title and the body, to `<store>/pr-body-<
 <step> pr --title '<title>'
 ```
 
-It opens the PR, or reuses the open one, records it and logs the stage. Gate: the branch's PR is open, it is not a draft, its head is the verified SHA, and its body starts `Closes #<N>`. Skip when `<step> ship` sent you to stage 10 (`skip: PR #<n> open`). Pass: stage 10, with the Monitor command from `next`. `failure.kind` null: do what `next` says. Otherwise: failure `github`.
+It opens the PR, or reuses the open one, applies the gate of `cstack:file-pr` step 5, records the PR and logs the stage. Skip when `<step> ship` sent you to stage 10 (`skip: PR #<n> open`). Pass: stage 10, with the Monitor command from `next`. `failure.kind` null: do what `next` says. Otherwise: failure `github`.
 
 ### 10 Babysit
 
-Owner: `cstack:babysit-pr`. You run it. Never a subagent. Arm the `Monitor` tool:
-
-- command: `node <root>/gates/pr-wait.mjs <pr> --repo <config repo> --until green`
-- timeout_ms: `1800000`. Re-arm on expiry.
-
-Order: conflicts, then review threads, then CI.
+Owner: `cstack:babysit-pr`. You run it, never a subagent. It gives the Monitor command, the order (conflicts, review threads, CI), and the route, limit and failure kind of each case.
 
 - DIRTY, BEHIND, or base moved under the PR's files: `<step> ship`.
-- A real review finding on a GitHub thread: REPAIR ticket through `cstack:repair` (source `pr-review`), stage 5. Cap `limits.review_rounds`, then failure `pr_violation`. Write every reply with `cstack:leaving-pr-comments`.
-- A failed check: `node <root>/gates/ci-log.mjs <pr> --repo-dir <wt> --rerun --json`. Action `repair`: a `CI-REPAIR-<n>` ticket through `cstack:repair`, stage 5. Limit `limits.ci_repair_rounds`, then failure `ci_failed`. Action `rerun` (CI infrastructure, first attempt): ci-log re-ran it once the run completed; arm the Monitor again. Action `wait`: the run is still going; run ci-log again. Action `needs-human` (CI infrastructure again): settle as needs a decision with reason `CI infrastructure`, never `ci_failed`. Pending past `limits.ci_timeout_seconds`: failure `ci_timeout`.
+- A repair ticket from a review thread or a failed check: stage 5.
 - pr-wait exits 0 and no actionable thread is left: step 10b.
 
 After any new commit, stages 6, 7 and 8 run before you arm the Monitor again.
 
 #### 10b Review (sub-step of 10)
 
-Owner: `cstack:review-loop`, as `cstack:babysit-pr` step 10b describes. It runs once per new head, after pr-wait exits 0 and before the merge gate. Skip it when every changed path is documentation (`skip: docs only`), or when `<store>/review-<unit>-rounds.tsv` already has an `APPROVE` round at HEAD. The orch ledger holds verifier verdicts, not review rounds.
+Owner: `cstack:review-loop`, as `cstack:babysit-pr` step 10b describes, with its skips. It runs once per new head, after pr-wait exits 0 and before the merge gate. The orch ledger holds verifier verdicts, not review rounds. The round budget covers the unit's whole life, not one head.
 
-The reviewer is the plugin's `cstack-reviewer` agent on `models.review`, fresh each round. It must differ from `models.code`. The budget is `limits.review_rounds` rounds over the unit's life, plus 2 for security, auth, data loss or concurrency.
-
-Judge every finding yourself first. Write the ones that remain to `<store>/review-<unit>.tsv` (no file when the reviewer had none). Then record the round:
+Judge every finding yourself first and write the findings file. Then record the round:
 
 ```bash
 <step> review --round <n> --head <full sha the reviewer judged> --model <reviewer model> --verdict <APPROVE|CHANGES> --usage '<usage>'
 ```
 
-`--verdict` is the reviewer's own verdict, never yours. The step refuses `APPROVE` while a blocker or should is `open`, `disputed` or `needs-human`, any head other than the PR's, and a reviewer that is the coding model. It writes the rounds file, the review line of the PR body and the log row.
+`--verdict` is the reviewer's own verdict, never yours.
 
 - Approved: stage 11.
 - Agreed blocker or should: `cstack:repair` with source `review` returns `retry REPAIR-<n>`. Go to stage 5, then 6, 7, 8 and 10.
@@ -281,7 +248,7 @@ Once the unit has its outcome, go to **Close**.
 Every outcome that reaches a report ends here: merged, ready to merge, waiting for approval, needs a decision, not taken, failed, or an error you can only report. The unit is not done when `finish` returns.
 
 1. In the message of the unit's last gate call (`<step> finish`, or the settle call), add `node <root>/skills/show-me-your-work/scripts/transcript.mjs`. It prints the transcript's path.
-2. When the last row is in the log, spawn the trail reviewer on `models.review`, as `cstack:show-me-your-work` describes (**Cross-model review of the trail**), with its limits in the brief. Give it the audit of the log too. In the same message, do what is left and adds no row: stop the Monitor, update the TodoWrite list, read what the report still needs.
+2. When the last row is in the log, spawn the trail reviewer on `models.review`, as `cstack:show-me-your-work` describes (**Cross-model review of the trail**), with its limits in the brief. Give it the audit of the log too. In the same message, do what is left and adds no row: stop the Monitor, read what the report still needs.
 3. When it returns, write the final report with its **Attention** section. In the same message, before the report, log a row for each row the review proved wrong. Under orchestrate, also in that message, after the report, unless a failure already pushed its entry: `<orch> inbox push unit <unit> <unit state> --report <store>/report-<unit>.md`.
 
 A flag goes into the report. It does not reopen the unit. Skip the review only when the unit ended before `<store>/decisions.tsv` existed.

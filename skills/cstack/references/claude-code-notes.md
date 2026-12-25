@@ -11,31 +11,23 @@ cstack skills use Claude Code tool names directly. This file lists the tools and
 | `Agent` | Spawn a subagent. Fields: `subagent_type`, `model`, `isolation`, `run_in_background`, `prompt`, `description`. |
 | `Skill` | Run another cstack skill by name, for example `cstack:unslop`. It works inside subagents. |
 | `AskUserQuestion` | Ask the human a decision question. It is absent in `claude -p`. There, take the safe default, log it, and put the question first in the final message. |
-| `TodoWrite` | Keep the step list. When the session has no `TodoWrite`, keep the list in the reply and update it at each phase. |
+| `TodoWrite` | Optional. A step list is useful when a person watches. Progress lives in git and the run store. |
 | `Monitor` | Wait on a watcher script. The session ends its turn, stays alive, and wakes on the event. It works in `-p` mode. |
 | `Grep`, `Glob` | When the session lacks them, use `Bash` with `rg`. |
 
 ## Subagents
 
 - `subagent_type: "general-purpose"` writes code and keeps the session's MCP servers.
-- `subagent_type: "Explore"` is for read-only work. It still has `Bash`, so the brief says "do not edit files", and the parent checks `git status` afterward.
 - Plugin agents from `agents/<name>.md` take the plugin prefix (`cstack:` plus the file name). Use them where a skill names one.
 - `isolation: "worktree"` gives the agent its own git worktree. Name the branch or commit it checks out. Its behaviour inside headless sessions is not measured yet.
-- `model` takes only `opus`, `sonnet`, `haiku`, `fable`, or omit it to inherit the session model. cstack picks it from the config `models` role: `code`, `judge`, `review`, `gather`. A role set to `inherit` means omit `model`.
-- Subagents run in the background by default and notify the parent when they finish. Do not pass `run_in_background: true`.
-- Under `claude -p` the end of the turn ends the process, and every background subagent dies with it. So in a headless session cstack launched (every launch sets `CSTACK_HEADLESS=1`) pass `run_in_background: false`. Interactive sessions keep background agents. The guard refuses an `Agent` call without it there (`headless-foreground-agents`), and the `pending-work` Stop hook blocks a headless unit worker's first stop while its unit is `in-progress` or `verifying`.
+- `model` takes only `opus`, `sonnet`, `haiku`, `fable`, or omit it to inherit the session model.
+- Do not pass `run_in_background: true`: background is the default. The mode skill's **Background** rule says when to pass `false`. In a headless session cstack launched, the guard refuses an `Agent` call without it (`headless-foreground-agents`), and the `pending-work` Stop hook blocks a headless unit worker's first stop while its unit is `in-progress` or `verifying`.
 - There is no resume field. To continue work, spawn a fresh agent and put the earlier brief, directives, and report in its prompt.
 - Attachments are file paths listed in the brief.
 
-## Depth
-
-Subagents nest to depth 3: main, L1, L2, L3. The L3 tool list has no `Agent` tool, so L3 is a leaf. Plan coordinator, sub-coordinator, worker inside that budget.
-
 ## Hooks
 
-Plugin `PreToolUse` hooks fire in the main session, in every subagent level, and in `-p` sessions. The hook payload carries `agent_id` for subagent calls. Exit code 2 blocks the call, and the model reports the block.
-
-Hooks must match parsed `tool_input` fields, not the raw input text. Check `file_path` and `path` for Read, Edit, Write, Grep and Glob, and `command` for Bash. Do not match Agent or Skill input against paths, because a brief that only mentions a path is not an access. The guard reads only the Agent call's `run_in_background`. The Bash check is heuristic, so hidden suites also need filesystem isolation.
+Plugin `PreToolUse` hooks fire in the main session, in every subagent level, and in `-p` sessions. A hook can block a call. Report the block.
 
 ## Headless workers
 

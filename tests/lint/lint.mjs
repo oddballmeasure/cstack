@@ -6,6 +6,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(process.argv[2] || path.join(path.dirname(fileURLToPath(import.meta.url)), "../.."));
+// Claude Code gives the whole skill list one size budget and cuts what does not fit.
+const MAX_DESCRIPTION = 260;
 const problems = [];
 const report = (file, msg) => problems.push(`${(path.relative(ROOT, file) || file).split(path.sep).join("/")}: ${msg}`);
 
@@ -91,7 +93,7 @@ for (const name of skillNames) {
   if (!userOnly && implicitOff) report(yaml, "allow_implicit_invocation: false but SKILL.md lacks disable-model-invocation: true");
   if (fm.name !== name) report(file, `frontmatter name '${fm.name}' does not match directory '${name}'`);
   if (!fm.description) report(file, "description is empty");
-  else if (fm.description.length > 1024) report(file, `description is ${fm.description.length} chars (max 1024)`);
+  else if (fm.description.length > MAX_DESCRIPTION) report(file, `description is ${fm.description.length} chars (max ${MAX_DESCRIPTION}): keep the trigger, move the rest to the body`);
   for (const k of Object.keys(fm)) if (!ALLOWED_SKILL_KEYS.has(k)) report(file, `frontmatter key '${k}' is not allowed`);
 }
 

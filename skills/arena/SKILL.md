@@ -1,6 +1,6 @@
 ---
 name: arena
-description: "Use when cstack must not lock in one attempt at a non-trivial artifact, for example a one-way-door design from cstack:architect or a contested unit split in cstack:plan. Spawns N parallel candidates on models from config, has a judge on another model score them, picks a base and grafts the best parts of the others. Also for /cstack:arena."
+description: "Use when one attempt at a non-trivial cstack artifact could lock in the wrong shape, for example a one-way-door design or a contested unit split. Compares parallel candidates."
 argument-hint: "<task> [--n <count>]"
 ---
 
@@ -9,8 +9,6 @@ argument-hint: "<task> [--n <count>]"
 # Arena
 
 Read the [cstack mode skill](../cstack/SKILL.md) first. Read config `models` per its **Config** section, which also defines `<root>` and `<repo>`.
-
-Open a TodoWrite list with one entry per phase before you launch anything: Frame, Fan out, Cross-judge, Pick, Graft, Verify.
 
 ## Phase A: Frame
 

@@ -1,6 +1,6 @@
 ---
 name: sync-base
-description: "Use when a cstack unit must bring its branch up to date with the base branch (unit stage 7): after verify passes, or when the PR reports DIRTY, BEHIND or base commits touching its files. Runs gates/sync-base.mjs and routes up-to-date, merged and conflict outcomes."
+description: "Use when a cstack unit must bring its branch up to date with the base branch (unit stage 7), or when its PR is DIRTY or BEHIND or the base changed its files."
 ---
 
 <!-- "Resolve by current intent" guidance adapted from tstack skills/modernize/SKILL.md @ 92e38e2 (MIT, Theo Browne). -->

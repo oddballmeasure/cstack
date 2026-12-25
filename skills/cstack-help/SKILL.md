@@ -1,6 +1,6 @@
 ---
 name: cstack-help
-description: "Use when the user asks how to use cstack rather than asking it to do work: which cstack skill fits a situation, how to set cstack up, how /cstack:program, /cstack:unit, full-send and full-stop differ, what the principles are, or how the scenarios and evals test cstack. Answers with a prompt the user can send and the file the answer came from. Never starts the work. Also for /cstack:cstack-help <question>."
+description: "Use when the user asks how cstack works: which skill fits, how to set it up, how full-send and full-stop differ, what the principles are, how it is tested. For questions, not for work."
 argument-hint: "[<question>]"
 ---
 

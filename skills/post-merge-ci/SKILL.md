@@ -1,6 +1,6 @@
 ---
 name: post-merge-ci
-description: "Use when a cstack run merged a unit and the base branch's CI on the merge commit must be judged, for example after each merge under cstack:orchestrate and at the run's close. Runs gates/post-merge.mjs: re-runs a red merge's failed Actions runs once, then files exactly one follow-up issue (labelled ready, or needs-human when the merged change was itself a post-merge follow-up)."
+description: "Use when a cstack run merged a unit and the base branch's CI on the merge commit must be judged."
 argument-hint: "--run <slug> [--wait]"
 ---
 

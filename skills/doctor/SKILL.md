@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: Use when a cstack skill or the user needs to know whether a repo is ready for cstack work. Runs a read-only health check of tools, config, hooks, labels and the run store, and reports each check as PASS, WARN or FAIL.
+description: "Use when a cstack skill or the user needs to know whether a repo is ready for cstack, or when cstack, a hook or a gate misbehaves. Read-only health check."
 ---
 
 # Doctor

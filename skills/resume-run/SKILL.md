@@ -1,6 +1,6 @@
 ---
 name: resume-run
-description: "Use when a cstack run must continue after its coordinator died, was compacted, or was paused, or when the human asks to pick up a run. Rebuilds the run's state from the store, git trailers and GitHub PR states, settles orphaned units (in progress with no live worker and no recent activity) by resuming them through cstack:unit, then hands the run back to cstack:orchestrate. Idempotent: running it twice does nothing twice."
+description: "Use when a cstack run must continue after its coordinator died, was compacted or was paused, or when the user asks to pick up a run."
 argument-hint: "<slug>"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: show-me-your-work
-description: "Use when a cstack run is long, unattended or multi-phase, to keep an append-only decision log. One TSV row per decision (what, why, evidence, result), audited against the transcript and reviewed by a second model before hand-back. Also use when a human reviews the work after stepping away."
+description: "Use when a cstack run is long, unattended or multi-phase, or when a person reviews the work after stepping away, to keep an evidence-backed decision log."
 ---
 
 <!-- Adapted from pstack skills/show-me-your-work/SKILL.md @ 519d36a (MIT, Lauren Tan). scripts/log.mjs (a Node port of pstack's scripts/log.sh) and references/decision-log-template.tsv are adapted from the same directory. -->
@@ -26,9 +26,7 @@ An example, plain-spoken so a reviewer reads it at a glance.
 
 ```
 ts	phase	decision	why	evidence	result
-2026-05-24T09:02:00Z	frame	counted the work first, about 100 components and roughly 75 hours	wanted to know the size before starting a long run	commit 3a9f1c2	found 5 things to sort out before starting
 2026-05-24T09:40:00Z	baseline	took screenshots of the old version before changing anything	so we can compare old against new and catch any visual change	scripts/snapshot.sh, baseline/	saved 120 reference screenshots
-2026-05-24T11:15:00Z	widget	moved the widget styles over without changing how it looks	keep the change small and the result identical	commit 7c21e0a, pixel-diff 0	looks identical, tests pass
 2026-05-24T12:30:00Z	widget	threw out a helper's work because its screenshots were blank	checked the real files instead of trusting its summary	worktree reset	reverted, tightened the instructions for next time
 ```
 
@@ -87,7 +85,7 @@ A transcript is one JSON object per line and can be larger than your context. Ne
 
 ## Cross-model review of the trail
 
-Before handing back, spawn a reviewer subagent with the `Agent` tool. Set its `model` to the `models.review` value from `.cstack/config.json`. Where possible, that model differs from the one that did the work. If `models.review` names the author's model, say so in the Attention section. Self-review is not a substitute. In Claude Code, use `subagent_type: "Explore"`. In a headless session, pass `run_in_background: false`. The subagent reads the audit trail and the run's tool calls, then flags what the user should pay attention to. It does not redo the work. It scans for what is suboptimal or risky. `cstack:cstack` describes the model roles.
+Before handing back, spawn a reviewer subagent with the `Agent` tool. Set its `model` to the `models.review` value from `.cstack/config.json`. Where possible, that model differs from the one that did the work. If `models.review` names the author's model, say so in the Attention section. Self-review is not a substitute. In Claude Code, use `subagent_type: "Explore"`. In a headless session, pass `run_in_background: false`. The subagent reads the audit trail and the run's tool calls, then flags what the user should pay attention to. It does not redo the work. It scans for what is suboptimal or risky.
 
 The brief bounds what the reviewer reads. Write these limits into it, with absolute paths, and name nothing else to read:
 
@@ -109,7 +107,3 @@ Every reply for a run that produced a trail ends with an "Attention" section. Le
 ## Reviewing the trail
 
 Read top to bottom, follow the evidence pointers, spot-check. GitHub renders a committed TSV as a table. `column -s$'\t' -t decisions.tsv` renders it in a terminal.
-
-## Composing this skill
-
-Other skills route their audit trail here instead of inventing one. Reference it as `cstack:show-me-your-work` and let it own the format. Don't restate the columns.

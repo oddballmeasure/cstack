@@ -1,6 +1,6 @@
 ---
 name: reflect
-description: "Mine the current session for durable learnings and route each one to a concrete skill edit. Three read-only reviewers read the transcript in parallel (judgment, tooling, divergent), a synthesizer sorts their findings into Accepted, Rejected and Backlog, and nothing changes until the human approves. Use for /cstack:reflect, or when the human says reflect."
+description: "Use for /cstack:reflect, or when the user says \"reflect\". Turns what this session taught into skill edits that the user approves."
 disable-model-invocation: true
 ---
 

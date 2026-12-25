@@ -1,6 +1,6 @@
 ---
 name: merge-gate
-description: "Use when a cstack unit's PR is green and must be judged for merge (unit stage 11). Runs gates/check-merge.mjs, the only way cstack merges. Merges under autonomy send; under autonomy stop it ends with a verdict: Ready to merge, Waiting for required approval, or Blocked."
+description: "Use when a cstack unit's PR is green and must be judged for merge (unit stage 11). The only way cstack merges."
 ---
 
 <!-- Verdicts adapted from tstack skills/full-stop/SKILL.md and skills/full-send/SKILL.md @ 92e38e2 (MIT, Theo Browne). -->

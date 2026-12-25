@@ -1,6 +1,6 @@
 ---
 name: e2e-plan
-description: "Use when cstack needs an end-to-end test suite for a spec, for example at step 3 of a program run after spec.md passed check-spec. Launches one e2e author (the plugin's cstack-e2e-author agent, headless, CSTACK_ROLE=e2e-author) that writes <store>/e2e-plan.md and a hidden suite under paths_hidden with lane-prefixed TAP test names, proves it with a red check and a mutation spot-check, and passes gates/check-e2e.mjs. Then ships the suite as PR #0 through the unit ship stages with unit id E2E."
+description: "Use when a cstack spec needs its hidden end-to-end test suite, for example at step 3 of a program run."
 argument-hint: "--run <slug> [--issue <n>]"
 ---
 

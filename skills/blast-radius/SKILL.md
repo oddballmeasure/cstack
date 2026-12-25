@@ -1,6 +1,6 @@
 ---
 name: blast-radius
-description: "Use this skill whenever the user asks what a change could break, its blast radius, whether a rename or small diff is really safe, or says they do not trust a small change, including a pasted diff with no repo or shell. Do not answer such a question from the diff alone. This skill looks where grep stops (wire formats, other languages reading the same data, timing, library internals), names the one fact the change is safe because of, proves it by running real code or marks it unproven, and separates confirmed risks from cleared ones with the cheapest check to run before merge."
+description: "Use when the user asks what a change could break, its blast radius, or whether a rename or small diff is really safe, or does not trust a small change. Also for a pasted diff."
 argument-hint: "[<pr-number> | <path> | <diff>]"
 ---
 

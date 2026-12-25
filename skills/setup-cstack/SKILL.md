@@ -1,6 +1,6 @@
 ---
 name: setup-cstack
-description: Set up a repo for cstack on GitHub, GitLab or plain git. Writes .cstack/config.json with the chosen forge, creates the cstack labels, ignores the run store, and commits the config on a branch with a change request for the human to merge. Doctor passes once it is merged. Use for /cstack:setup-cstack [--forge github|gitlab|local] or "set up cstack in this repo".
+description: "Use for /cstack:setup-cstack, or \"set up cstack in this repo\", on GitHub, GitLab or plain git."
 disable-model-invocation: true
 argument-hint: "[--forge github|gitlab|local] [--forge-host <host>]"
 ---

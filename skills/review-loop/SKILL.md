@@ -1,6 +1,6 @@
 ---
 name: review-loop
-description: "Use when a diff needs an independent review loop before it ships: cstack:unit stage 10 runs it on the PR diff once per new head, and a human can ask for it on a branch, a PR or a pasted diff (\"review loop\", \"review this until it is clean\"). A reviewer on a different Claude model from the author reviews in fresh context each round. The main agent re-grades every finding, keeps a ledger, fixes the smallest thing, and sends disputes to the human. Budget end is not approval."
+description: "Use when a branch, a PR or a pasted diff needs an independent review before it ships (\"review loop\", \"review this until it is clean\"), or at unit stage 10. An adversarial review goes to cstack:interrogate."
 argument-hint: "[<pr-number> | <path to diff>]"
 ---
 
@@ -24,7 +24,7 @@ These rounds are separate from the review-thread rounds that `cstack:babysit-pr`
 
 ## The reviewer
 
-The reviewer is the plugin's `cstack-reviewer` agent, spawned with the `Agent` tool. Claude Code lists it with the plugin prefix. Every round gets a fresh agent, so it reviews with fresh context. Never reuse a live reviewer.
+The reviewer is the plugin's `cstack-reviewer` agent, spawned with the `Agent` tool. Claude Code lists it with the plugin prefix. Every round gets a fresh agent. Never reuse a live reviewer.
 
 Pick its `model`:
 
@@ -130,7 +130,7 @@ Stop when one of these holds:
 
 - **Approved.** The reviewer said APPROVE on the current diff, no blocker or should is open, and you have no concern of your own.
 - **Disputed.** A finding is still open after two replies. Set it to `needs-human`.
-- **Budget end.** The rounds are spent and a blocker or should is open. Budget end is not approval.
+- **Budget end.** The rounds are spent and a blocker or should is open.
 - **Nothing to fix here.** Review only, or a pasted diff, and blockers or shoulds are open. The verdict is `changes requested`, not approved.
 
 For a dispute or a budget end, show both sides in 2 or 3 lines each. The human decides. Inside a unit, settle as needs a decision through `cstack:settle`, with both sides in the comment.

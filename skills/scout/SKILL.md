@@ -1,6 +1,6 @@
 ---
 name: scout
-description: "Find small, verifiable work in this repo and propose it as GitHub issues: a planner splits the repo into areas, a scout surveys each, an independent reviewer re-derives every proposal from the code, and a repro writes one failing test for each confirmed bug. Code checks every quote and path, and a per-category autonomy gate decides proposed or ready. Use for /cstack:scout."
+description: "Use for /cstack:scout, to find small, verifiable work in this repo and propose it as GitHub issues."
 argument-hint: "[--dry-run]"
 disable-model-invocation: true
 ---

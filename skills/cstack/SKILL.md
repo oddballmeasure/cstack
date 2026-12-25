@@ -1,6 +1,6 @@
 ---
 name: cstack
-description: "cstack working style and router: verified work, deliberate subagents, gates over claims. Use for /cstack, or when a cstack skill says to read the mode skill first."
+description: "Use for /cstack, or when a cstack skill says to read the mode skill first. cstack's working rules, and the router to its other skills."
 ---
 
 <!-- Adapted from pstack skills/poteto-mode/SKILL.md @ 519d36a (MIT, Lauren Tan). -->
@@ -37,47 +37,44 @@ These rules bind every cstack skill and every subagent.
 
 ## Triggers
 
-In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf file you read this session.
-
-- Any prose surface, your reply included. Apply `cstack:unslop`. Write the reply per **Writing the reply**.
+- Any prose, your reply included. Apply `cstack:unslop`. Write the reply per **Writing the reply**.
 - Docs, ADRs, readmes, PR descriptions, or commit messages. Apply `cstack:technical-writing`.
 - Long, autonomous, or multi-phase work, or work the human reviews later. Keep a decision trail with `cstack:show-me-your-work`. Commit it when the stakes need an audit record.
 - A repo without `.cstack/config.json`, or a request to configure cstack. `cstack:setup-cstack` is user-only, so ask the human to run `/cstack:setup-cstack`. Until then, the read-only skills (`how`, `blast-radius`, `interrogate`, `review-loop` on a pasted diff) use the defaults in `templates/config.json` and say so. The run skills (`unit`, `program`, `orchestrate`, `e2e-plan`) stop.
 - cstack misbehaves, a hook blocks unexpectedly, or a gate script fails to run. Run `cstack:doctor` before you change anything.
 - Any code. Name the data shape first. Choose its structure per [Model the Domain](references/principles/model-the-domain.md).
-- A fork you want to ask about ("which approach", "what should this do"). Classify it first. If running something can answer it (behaviour, timing, output, perf), it is not the human's question. Build a throwaway sketch and let the result decide. Ask only for a product or preference call that no experiment can settle.
+- A fork you want to ask about ("which approach", "what should this do"). Classify it first. If running something can answer it (behaviour, timing, output, perf), it is not the human's question. Settle it with `cstack:prototype`. Ask only for a product or preference call that no experiment can settle.
 - Two fixes on one premise failed the same gate. Stop and apply [Attack the Premise](references/principles/attack-the-premise.md).
 - A number you measured (speedup, regression, eval score). Apply [Explain the Number](references/principles/explain-the-number.md) before you report or act on it.
 - A guideline prompt that needs a spec. Use `cstack:spec`. If the guideline is thin, run `cstack:sharpen` on it first.
-- A spec that needs its hidden end-to-end suite. Use `cstack:e2e-plan`. It launches the plugin's `cstack-e2e-author` agent and ships the suite as PR #0.
+- A spec that needs its hidden end-to-end suite. Use `cstack:e2e-plan`.
 - A repo with no scripted way to drive its app as a user does. Use `cstack:create-verification-skill`. To audit an existing `verify-<app>` skill, use `cstack:maintain-verification-skill`.
-- Work one issue end to end. Use `cstack:unit`. It owns the whole path in `docs/unit-flow.md` (intake, implement, verify, sync, PR, babysit, merge gate, settle).
+- Work one issue end to end. Use `cstack:unit`.
 - A question about how code works, or a walkthrough before a change. Use `cstack:how`.
 - A bug with a cheap local test target, or a request for a failing test first. Use `cstack:tdd`.
-- About to claim a change works. Use `cstack:prove`: the same reproduction before and after.
+- About to claim a change works. Use `cstack:prove`.
 - A spec and e2e plan that need units, issues and an order. Use `cstack:plan`. It ends at human gate H2 (skipped under autonomy `send`).
-- A one-way door: a public interface, an on-disk format, a module boundary several units build on. Use `cstack:architect`. It runs `cstack:arena`.
+- A one-way door: a public interface, an on-disk format, a module boundary several units build on. Use `cstack:architect`.
 - One attempt at a non-trivial artifact would lock in the wrong shape. Use `cstack:arena`.
-- A factual fork that a run can settle. Use `cstack:prototype` instead of asking.
-- A planned program of units to run to the end. Use `cstack:orchestrate`. It runs each unit through `cstack:unit` and judges every merge with `cstack:post-merge-ci`.
+- A planned program of units to run to the end. Use `cstack:orchestrate`.
 - A merge whose base-branch CI is not judged yet. Use `cstack:post-merge-ci`.
 - A run whose coordinator died, was compacted, or was paused. Use `cstack:resume-run`.
 - The human asks to pause or stop for now (not "keep going"). Use `cstack:pause-safely`.
 - The human asks how a run is going, or a run closes. Use `cstack:status`.
-- A diff to review before it ships, or unit stage 10 on a new head. Use `cstack:review-loop`. A reviewer on a different model reviews in rounds with a ledger. Budget end is not approval.
+- A diff to review before it ships, or unit stage 10 on a new head. Use `cstack:review-loop`.
 - A final program review, or a contested design that needs three scored opinions. Use `cstack:council`.
-- A request to interrogate, stress-test, or tear apart a change from several angles. Use `cstack:interrogate`. It changes nothing.
-- A small diff you do not trust, or "what could this break". Use `cstack:blast-radius`. Prove the one fact it is safe because of.
+- A request to interrogate, stress-test, or tear apart a change from several angles. Use `cstack:interrogate`.
+- A small diff you do not trust, or "what could this break". Use `cstack:blast-radius`.
 - Comments to cut from a diff: narration, commented-out code, "do not remove" warnings, lint suppressions. Use `cstack:no-comments`.
 - Any PR or MR comment or thread reply on the human's behalf. Use `cstack:leaving-pr-comments`.
 - A broken cstack skill mid-task. File it as a follow-up with the failing input. Do not block. Do not silently work around it.
-- Take over a PR, a branch or another agent's unfinished thread. Use `cstack:takeover`. It keeps the original authors' credit.
-- An old PR to rebase or refresh, or a branch far behind its base. Use `cstack:modernize`. It decides MODERNIZE, REWORK or CLOSE before it pushes.
+- Take over a PR, a branch or another agent's unfinished thread. Use `cstack:takeover`.
+- An old PR to rebase or refresh, or a branch far behind its base. Use `cstack:modernize`.
 - A merged revision to deploy with the repo's committed `deploy.sh`. Use `cstack:deploy`. A person approves every deploy unless config `deploy.auto` is true. The guard blocks a model from approving it.
 
 - An idea or guideline to run from spec to a merged, verified SHA. `cstack:program` is user-only, so ask the human to run `/cstack:program <guideline> [--autonomy=stop|send]`.
 - The human says "full send" or "full stop" about an issue or an idea. `cstack:full-send` and `cstack:full-stop` are user-only, so ask the human to run `/cstack:full-send <issue or guideline>` or `/cstack:full-stop <issue or guideline>`. They set autonomy for that run only.
-- A question about which cstack skill fits, how to set up, or how cstack is tested. Use `cstack:cstack-help`. It never starts the work.
+- A question about which cstack skill fits, how to set up, or how cstack is tested. Use `cstack:cstack-help`.
 - A request to find work in the repo and propose issues. `cstack:scout` is user-only, so ask the human to run `/cstack:scout`. It files `<prefix>:proposed` issues, or `ready` only when the per-category autonomy gate allows.
 - A request to work the issue queue unattended. `cstack:daemon` is user-only, so ask the human to run `/cstack:daemon` (one tick) in a session started with `CSTACK_COORDINATOR=1`, or to install its service.
 - The human says "reflect", or keeps correcting the same mistake. `cstack:reflect` and `cstack:correct` are user-only, so ask for `/cstack:reflect` or `/cstack:correct`.
@@ -85,7 +82,7 @@ In your reply, name each principle that shaped a decision and the choice it chan
 
 ## Principles
 
-Read the leaf file in full before you cite or apply a principle.
+Read the leaf file in full before you apply a principle.
 
 **Core**
 
@@ -133,7 +130,7 @@ Config `autonomy` sets the level. `<store>/run.json` overrides it for one run (`
 - `stop` (full-stop). Never merge. End the run with the PR merge-ready and report.
 - `send` (full-send). Merge only through the merge gate. Never use `--admin` or another bypass.
 
-Under both levels, do reversible work without asking. The hard stops in rule 7 always apply. They need the human, whatever the config says. Under `claude -p` and `codex exec` nobody can answer a question. At a hard stop, take the safe path, leave the work unmerged, and put the question first in the final message. Headless sessions that cstack launches run under a per-role allowlist with no permission prompts: write commands with literal absolute paths in redirects, and never work around a refused call. Report it instead ([claude-code-notes](references/claude-code-notes.md)).
+Under both levels, do reversible work without asking. The hard stops in rule 7 always apply. They need the human, whatever the config says. Under `claude -p` and `codex exec` nobody can answer a question. At a hard stop, take the safe path, leave the work unmerged, and put the question first in the final message. Headless sessions that cstack launches run under a per-role allowlist with no permission prompts. Never work around a refused call. Report it instead. The harness notes give the command forms the allowlist accepts.
 
 **No is an acceptable answer.** When asked whether to do something, or shown an approach, give your real judgment. Decline or push back when the work does not earn its place. Agreement is not the default.
 
@@ -163,14 +160,13 @@ Spawn with the `Agent` tool.
 
 Write the reply clean as you draft it. A cleanup pass does not remove these patterns.
 
-- Short declarative sentences. One thought per sentence.
+- Plain, natural sentences.
 - Label each claim with its evidence in the same sentence: measured, inferred, or guess. A prediction or an unseen cause is a guess.
 - No em dashes. Use a period, a comma, or parentheses. Do not use a colon to join two clauses. A colon before a list is fine.
 - Terse does not mean incomplete. Keep details, tradeoffs, choices, and open decisions.
 - Say who the work is for and what changes for them before any implementation detail. Then say what the next maintainer inherits.
 - Never fabricate a link, citation, or transcript reference. Link only what you produced or read this session.
 - Never hand the human a check you could run.
-- Apply `cstack:unslop`.
 
 ## Comments in code
 

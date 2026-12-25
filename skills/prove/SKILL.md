@@ -1,6 +1,6 @@
 ---
 name: prove
-description: "Use when a cstack ticket, repair or PR is about to be called done, or anyone is about to claim a change works. Reproduce the failure, fix, then run the same reproduction and watch it pass. Saves the evidence under the run store. When no proof method exists, it says so instead of claiming."
+description: "Use when a cstack ticket, repair or PR is about to be called done, or anyone is about to claim that a change works."
 ---
 
 <!-- Adapted from tstack skills/full-send/SKILL.md @ 92e38e2 (MIT, Theo Browne). Proof section. -->

@@ -1,6 +1,6 @@
 ---
 name: create-verification-skill
-description: "Use when a repo has no scripted way to drive its app the way a user does (UI, CLI, service, library), or when cstack:e2e-plan needs a browser or service driver and no .claude/skills/verify-<app>/ exists. Generates a project-local verify-<app> skill (Launch, Doctor, Drive, Evidence, Cleanup) plus a feature map, for any language or platform, and proves it end to end once."
+description: "Use when a repo has no scripted way to drive its app as a user does (UI, CLI, service, library), or cstack needs a driver and no .claude/skills/verify-<app>/ exists."
 ---
 
 <!-- Adapted from pstack skills/create-verification-skill/SKILL.md @ 519d36a (MIT, Lauren Tan). -->

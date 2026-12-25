@@ -1,13 +1,13 @@
 ---
 name: technical-writing
-description: "Use when writing or reviewing docs, ADRs, READMEs, PR descriptions, commit messages or skill files. Layered technical-writing standard: Diataxis structure, Google developer style sentences, ASD-STE100 instruction rules, Global English syntax."
+description: "Use when writing or reviewing docs, ADRs, READMEs, PR descriptions, commit messages or skill files."
 ---
 
 <!-- Adapted from pstack skills/technical-writing/SKILL.md @ 519d36a (MIT, Lauren Tan). -->
 
 # Technical writing
 
-Write so a tired engineer understands on the first read. Apply all four layers.
+Write so a tired engineer understands on the first read. Four layers follow. The ASD-STE100 layer is for procedures only. Reports, PR text, issue comments, explanations and ADRs use plain, natural sentences.
 
 Three rules sit above the layers:
 
@@ -24,7 +24,7 @@ Don't invent jargon. Use the words a developer would say out loud: "move", "dele
 A doc can obey every layer and still read machine-written: every sentence clipped short, no view anywhere, nothing specific.
 
 - Mix sentence lengths on purpose. Short sentences land a point. Longer ones carry a fact with its condition or consequence.
-- One thought per sentence does not mean one length per sentence. Split the sentence that carries two thoughts. Keep the long sentence that carries one.
+- Split a sentence that carries two unrelated thoughts. Keep a long sentence that carries one.
 - Have a view where the mode allows it. Explanation weighs trade-offs, so say what you make of them instead of listing pros and cons. Reference stays dry.
 - Be specific over sterile. Not "schema changes can cause issues" but "a column rename fails the build".
 
@@ -63,12 +63,12 @@ Don't mix modes: no reference tables inside a tutorial, no tutorial hand-holding
 - Numbered lists for sequences, bullets for everything else. Introduce a list with a complete sentence. Keep items parallel.
 - Code goes in code font. UI elements go in bold. Use serial commas. Drop "etc." and say up front that a list is partial.
 
-## Make statements load one at a time (ASD-STE100 rules)
+## Write procedures one instruction at a time (ASD-STE100)
 
-ASD-STE100 (Simplified Technical English) is the controlled-language standard for maintenance manuals. Use it for procedures and reference. Explanation and ADRs may use longer sentences.
+ASD-STE100 (Simplified Technical English) is the controlled-language standard for maintenance manuals. Its rules apply to procedures only: numbered steps, runbooks and command instructions.
 
-- One instruction per sentence. One thought per sentence everywhere else.
-- Split instructions longer than about 20 words and other sentences longer than about 25.
+- One instruction per sentence.
+- Split instructions longer than about 20 words.
 - Put the warning or condition before the step it guards: "If hot oil touches your skin, injuries can occur."
 - Keep "the" and "a": "Remove backup file" reads two ways. "Remove the backup file" reads one.
 - Give each word one meaning and one job, then keep it. If "check" means inspect, don't also use it for restrain.
@@ -85,7 +85,7 @@ ASD-STE100 (Simplified Technical English) is the controlled-language standard fo
 - Keep the small words that show structure, such as "that" in "Ensure that the switch is off". Never trade clarity for word count.
 - Repeat the article in a series when it prevents a misread: "the client and the host", not "the client and host", when they are two things.
 - Say which parts "and" or "or" joins when a sentence can group two ways. "Both...and", "either...or", and "if...then" are free disambiguators.
-- Use periods, not semicolons. Replace an em dash with a new sentence.
+- Use periods, not semicolons.
 - Make text in parentheses a full grammatical unit or its own sentence. Never form plurals with "(s)".
 - No slashes: write "a, b, or both" instead of "a/b" or "and/or".
 - Call each thing by one name, everywhere. A doc that says "the gate", "the ratchet", and "the budget check" for one thing teaches three things. Don't churn what didn't change.
@@ -94,7 +94,7 @@ ASD-STE100 (Simplified Technical English) is the controlled-language standard fo
 ## Voice and repo specifics
 
 - Apply `cstack:unslop` to every doc this skill touches. That skill owns the slop-pattern catalog: AI vocabulary, filler, hedging, formatting tells.
-- PR descriptions and commit messages are writing too. Every layer except Diátaxis applies to them. A PR body is a briefing that a reviewer can read in under a minute. Do not paste run logs, SHA lists, or metric tables. Link them.
+- PR descriptions and commit messages are writing too. The Google and Global English layers apply to them. A PR body is a briefing that a reviewer can read in under a minute. Do not paste run logs, SHA lists, or metric tables. Link them.
 - Product UI strings are not documentation. Use your product's copy guidelines for those.
 - Write real paths. Make every count or tree claim true at the commit that lands it, and include the command that regenerates it.
 - Follow the repo's authoring conventions file for skill layout, frontmatter, attribution, and banned content. In cstack it is `docs/conventions.md`, which also bans the em dash character (U+2014) in skill and agent files.

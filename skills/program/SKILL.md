@@ -1,6 +1,6 @@
 ---
 name: program
-description: "Run a whole cstack program from a guideline prompt to a verified merged SHA on the base branch: preflight, spec (human gate H1), repo profile, the hidden e2e suite as PR #0, plan (human gate H2 unless autonomy send), orchestrated units, post-merge CI, a final grader-mode e2e proof and council review, then an audited report. Use for /cstack:program <guideline text or path> [--autonomy=stop|send] [--parallel=N] [--slug <s>], or /cstack:program --resume <slug>."
+description: "Use for /cstack:program with a guideline, or with --resume <slug>. Takes an idea from spec to a verified, merged SHA on the base branch."
 argument-hint: "<guideline text or path> [--autonomy=stop|send] [--parallel=N] [--slug <s>] | --resume <slug>"
 disable-model-invocation: true
 ---
@@ -58,22 +58,6 @@ Every skill reads the run's autonomy and parallelism from `<settings>`, not from
 - It **raises** `stop` to `send` only when the session that runs the merge gate has `CSTACK_PROGRAM_AUTONOMY=send` in its environment. Only the human sets it, when launching Claude Code (`CSTACK_PROGRAM_AUTONOMY=send claude`), or through a headless coordinator launch. `gates/worker.mjs launch` passes it on to workers. The guard hook blocks every Bash command that sets it.
 
 So `--autonomy=send` in a session the human did not launch that way stays `stop`. `<settings>` prints a `note:` line when that happens.
-
-## The step list
-
-Create a TodoWrite list with these nine items at the start, and keep it current:
-
-0. Preflight
-1. Frame (H1)
-2. Understand
-3. E2E first (PR #0)
-4. Plan (H2)
-5. Execute
-6. Integrate
-7. Final proof
-8. Close
-
-A step you skip stays in the list as `skip: <reason>`.
 
 ## Decision log
 
@@ -191,7 +175,7 @@ Leave the store intact. It is the postmortem.
 
 1. If `<store>/run.json` does not exist or its `entry` is not `program`, stop: there is no program to resume. Never rewrite `run.json`.
 2. Run `cstack:resume-run <slug>`. It reconciles units with GitHub, settles orphans, and is idempotent. When it would hand the run to `cstack:orchestrate`, continue here instead.
-3. Rebuild the step list. Mark each step done when its check holds, in order. Continue at the first step whose check fails.
+3. Check the steps in order against this table. Continue at the first step whose check fails.
 
 | Step | Done when |
 |---|---|

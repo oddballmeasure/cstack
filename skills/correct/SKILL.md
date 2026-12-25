@@ -1,6 +1,6 @@
 ---
 name: correct
-description: "Find the mistakes agents keep repeating in this repo and make each one impossible. Try architecture first, then types, then a lint, hook or check whose error names the fix, then a test, and write docs last. Prove each check fails on a real past mistake. Keep a rule table in CLAUDE.md. Repeat each time the human corrects you. Use for /cstack:correct."
+description: "Use for /cstack:correct, when agents keep repeating the same mistakes in this repo. Makes each mistake impossible with structure, types, lints or tests."
 disable-model-invocation: true
 ---
 

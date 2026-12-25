@@ -1,6 +1,6 @@
 ---
 name: eval-skill
-description: "Measure whether a skill change makes agents behave better. Frame the variant and a 3 to 6 criterion rubric, write blinded cases under evals/ with hidden graders, run the baseline and the variant with claude plugin eval (always --no-publish), verify the skill fired from the run traces, read every output, and recommend whether to ship the variant. Spends real usage. Use for /cstack:eval-skill."
+description: "Use for /cstack:eval-skill, to measure whether a skill change makes agents behave better. Spends real usage."
 disable-model-invocation: true
 argument-hint: "<skill> [<baseline ref> <variant ref> | --with-without]"
 ---

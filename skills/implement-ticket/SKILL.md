@@ -1,6 +1,6 @@
 ---
 name: implement-ticket
-description: "Use when a cstack unit needs one ticket implemented in its worktree (T1, REPAIR-1, CI-REPAIR-1, SYNC-1). The unit coordinator spawns one worker subagent, then decides the attempt with check-commit.mjs. The worker's own account never counts. On FAIL it routes the findings to cstack:repair."
+description: "Use when a cstack unit needs one ticket implemented in its worktree (T1, REPAIR-1, CI-REPAIR-1, SYNC-1)."
 ---
 
 <!-- Adapted from pstack skills/poteto-mode/playbooks/feature.md and playbooks/bug-fix.md @ 519d36a (MIT, Lauren Tan). -->
@@ -8,7 +8,7 @@ description: "Use when a cstack unit needs one ticket implemented in its worktre
 
 # Implement one ticket
 
-The unit coordinator runs this skill. The coordinator never edits product code. One worker subagent writes the code. The `check-commit.mjs` gate decides whether the attempt counts.
+One worker subagent writes the code. The `check-commit.mjs` gate decides whether the attempt counts.
 
 [The unit flow](../../docs/unit-flow.md) is the contract. When this skill and that file disagree, the contract wins.
 
@@ -114,7 +114,7 @@ Method line by classification:
 
 ### 4. Run the gate yourself
 
-The worker's claims never count (non-negotiable 1). Run the gate on the worktree:
+Run the gate on the worktree:
 
 ```sh
 node <root>/gates/check-commit.mjs <worktree> --base origin/<base> --unit <unit> --issue <N> [--inherited <sha>] --json
@@ -160,4 +160,3 @@ Name the command in the return value, and the `permissions_allow` rule that a pe
 - One worker per attempt, plus the one respawn in **Refused commands**. Never two writers in one worktree.
 - Never fix the code yourself to make the gate pass. Route every finding through `cstack:repair`.
 - Review the worker's diff (`git -C <worktree> diff <pre-attempt head>..HEAD --stat`) before you summarize it. Write your own summary.
-- A new commit voids any earlier verdict for this unit. Verify runs again before publish.
