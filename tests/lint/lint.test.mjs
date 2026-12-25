@@ -32,6 +32,17 @@ test("a clean tree passes", () => {
   assert.equal(r.status, 0, r.stdout);
 });
 
+test("an agent's effort must be a known level", () => {
+  const agent = (effort) => {
+    const root = fixture({ a: ok("a") });
+    mkdirSync(path.join(root, "agents"));
+    writeFileSync(path.join(root, "agents/w.md"), `---\nname: w\ndescription: d\neffort: ${effort}\n---\n\nBody.\n`);
+    return lint(root);
+  };
+  assert.equal(agent("medium").status, 0);
+  assert.match(agent("mid").stdout, /agents\/w\.md: agent effort 'mid' is not one of low, medium/);
+});
+
 test("each rule fails on a violation", () => {
   const cases = [
     [{ a: ok("x") }, /does not match directory/],
