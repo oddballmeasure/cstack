@@ -9,7 +9,7 @@ description: "Use when a cstack ticket fixes a bug or adds behaviour with a clea
 
 When a change has a clear, cheap test path, make the broken or missing behaviour executable before you change product code. The goal is one focused test that fails before the change and passes after it.
 
-Read the [cstack mode skill](../cstack/SKILL.md) first. Apply [Test Behavior, Not Implementation](../cstack/references/principles/test-behavior-not-implementation.md) to every test you write.
+Read the [cstack mode skill](../cstack/SKILL.md) first, unless you run under a cstack role card (`agents/<name>.md`), which replaces it. Apply [Test Behavior, Not Implementation](../cstack/references/principles/test-behavior-not-implementation.md) to every test you write.
 
 Do not force a test when it is impractical. Skip the new test if it needs broad harness setup, brittle mocks, slow end-to-end infrastructure, production-only state, vague reproduction steps, or large unrelated fixture churn. Use the closest useful check instead, per `cstack:prove`.
 

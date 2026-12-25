@@ -6,7 +6,7 @@ Every skill, agent, hook and script in this repo follows these rules. The L0 lin
 
 - One flat directory per skill: `skills/<name>/SKILL.md`, plus optional `references/*.md` and `scripts/*`. **[lint]**
 - `name` in the frontmatter equals the directory name. **[lint]**
-- Subagents live in `agents/<name>.md`. Hooks live in `hooks/hooks.json` and `hooks/scripts/`.
+- Subagents live in `agents/<name>.md`. Each file is a complete role card: it states the rules its role needs and never sends the agent to the mode skill or its notes. Hooks live in `hooks/hooks.json` and `hooks/scripts/`.
 
 ## Frontmatter
 

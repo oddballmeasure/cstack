@@ -9,7 +9,7 @@ cstack skills are written in Claude Code terms. Read this file instead of the Cl
 | `Agent` | `spawn_agent` with `task_name`, `message` (the brief) and, when the skill sets one, `model`. Wait with `wait_agent` and long timeouts. Children can spawn their own children. |
 | `subagent_type` | Codex has no plugin agent types. For `cstack-<role>` or `comment-sicko`, start the brief with "First read `<plugin root>/agents/<name>.md` and follow it as your role." For `Explore`, see that row. For `general-purpose`, send the brief as it is. |
 | `Explore` | A read-only child: `spawn_agent` with a brief that says "do not edit files". Check `git status` afterward. |
-| `general-purpose` | A plain `spawn_agent` child. |
+| `general-purpose` | A plain `spawn_agent` child. Its brief carries the helper rules from the mode skill's **Brief** rule, as in Claude Code. |
 | `isolation` | No per-agent worktree. Create one yourself with `git worktree add <path> <branch or sha>` and name its absolute path in the brief. |
 | `run_in_background` | Children always run in the background. Wait with `wait_agent`. |
 | `Skill` | Run another cstack skill as `$cstack:<name>`, or read its `SKILL.md` from the plugin root and follow it. |
@@ -37,7 +37,7 @@ cstack skills are written in Claude Code terms. Read this file instead of the Cl
 
 ## Headless and detached work
 
-- Codex does not load `agents/*.md`, so the role rules there reach a Codex worker, verifier or reviewer only through its brief. The headless Bash rules in the Claude Code notes (**Headless workers**) apply to them too: absolute paths, `git -C <worktree>`, no command that sets a shell variable, and repo tools spelled as the repo's allow rules spell them.
+- Codex does not load `agents/*.md`, so the role rules there reach a Codex worker, verifier or reviewer only through its brief: the line that sends it to its role card (see the tool map). The card holds everything the role needs, the headless Bash rules included. Never send a child to the mode skill or to these notes.
 - Detached Level B workers and coordinators run `codex exec` when the harness is Codex: `CSTACK_HARNESS`, then config `harness`, then the harness you run in. `gates/worker.mjs launch` checks `codex login status` first and refuses an API-key login. Codex loads the installed plugin, not a `--plugin-dir`, so `codex plugin add cstack@cstack` must point at the same cstack version.
 - Codex has no per-session allowlist. In a session cstack launched, the guard applies the role's Bash deny rules from `gates/lib/permissions.mjs` (`role-deny`): no `sudo`, `ssh`, `curl`, force pushes, `gh pr merge`, other `claude` or `codex` sessions, and so on. Everything else is allowed, which is a weaker guarantee than Claude Code's `dontAsk` allowlist. So config `permissions_allow` grants nothing extra under Codex, with one difference: a rule there that is more specific than a deny rule (`Bash(curl https://api.example.com *)` against `curl *`) lets that command through the guard for the roles it reaches, where Claude Code's deny still refuses it. The role-keyed form limits that to the named role, as it does under Claude Code.
 - `codex exec` waits for stdin while stdin is open. Always run it with stdin closed (`</dev/null`).

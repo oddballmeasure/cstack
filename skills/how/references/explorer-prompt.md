@@ -6,7 +6,7 @@ Build each explorer's brief from this template. Fill in the placeholders. Put it
 
 ---
 
-Read the cstack mode skill first: {MODE_SKILL_PATH}.
+{HELPER_RULES, from the mode skill's **Brief** rule, only for an `Explore` agent}
 
 Do not edit files. Do not read these paths: {PATHS_HIDDEN}.
 

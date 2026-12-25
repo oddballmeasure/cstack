@@ -12,7 +12,7 @@ SCOPE. These files in `{REPO_ROOT}` (batch {N} of {TOTAL}), and nothing else:
 
 {PATHS, one per line}
 
-CONTEXT. Read the cstack mode skill first: {MODE_SKILL_PATH}. You may grep the repo to learn whether something imports or calls a listed file.
+CONTEXT. {HELPER_RULES, from the mode skill's **Brief** rule, only for an `Explore` agent} You may grep the repo to learn whether something imports or calls a listed file.
 
 ACCEPTANCE.
 

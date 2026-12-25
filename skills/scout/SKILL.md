@@ -37,7 +37,7 @@ Settings come from config `scout` (defaults in `templates/config.json`): `autono
 | Reviewer, fresh per proposal | `Explore`, read-only | `judge`, never the scout's model | [reviewer](references/reviewer.md) |
 | Repro, one per confirmed bug | `general-purpose` | `code` | [repro](references/repro.md) |
 
-Every brief names `<wt>` (or the repro worktree) as the only place to read, lists `paths_hidden` and `paths_off_limits` under FORBIDDEN, and puts this file's mode skill path in CONTEXT. `Explore` has no Write or Edit tool, so each read-only agent returns its JSON in a fenced `json` block at the end of its report, and you write that block to the file the step names with the Write tool. After each read-only agent, run `git -C <wt> status --short` and expect nothing.
+Every brief names `<wt>` (or the repro worktree) as the only place to read, lists `paths_hidden` and `paths_off_limits` under FORBIDDEN, and carries the helper rules from the mode skill's **Brief** rule. `Explore` has no Write or Edit tool, so each read-only agent returns its JSON in a fenced `json` block at the end of its report, and you write that block to the file the step names with the Write tool. After each read-only agent, run `git -C <wt> status --short` and expect nothing.
 
 ## Procedure
 

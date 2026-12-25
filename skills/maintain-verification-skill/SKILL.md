@@ -29,7 +29,7 @@ Edit only the verification skill's own directory: its `SKILL.md`, `features/`, a
 
 1. **Index hygiene.** Read the feature map README and glob its sibling files. Fix missing, extra, duplicate, or dead entries. Keep it light. Generate no inventory.
 
-2. **Source wave.** Launch one read-only subagent per feature file, all at once. Use `Explore` (or the plugin's `cstack-explorer` agent) with config `models.gather`, and say "do not edit files" in the brief. Each one explains "how does this user-facing feature work?" from source, flags likely doc drift with citations, and returns one concise live-verification recipe. They never drive the app and never edit files. Return shape: feature summary, source entry points, likely drift or none, one recipe.
+2. **Source wave.** Launch one read-only subagent per feature file, all at once. Use `Explore` (or the plugin's `cstack-explorer` agent) with config `models.gather`, and say "do not edit files" in the brief. An `Explore` brief also carries the helper rules from the mode skill's **Brief** rule. Each one explains "how does this user-facing feature work?" from source, flags likely doc drift with citations, and returns one concise live-verification recipe. They never drive the app and never edit files. Return shape: feature summary, source entry points, likely drift or none, one recipe.
 
 3. **Reconcile.** Every feature file has a returned summary. Merge overlapping recipes into as few app states as practical. Spot-check cited drift. Do not re-prove clean claims. Sweep recent churn for user-facing surfaces missing from the map. Call one missing only with a concrete source path.
 

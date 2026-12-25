@@ -84,7 +84,7 @@ Each stage still runs its own gate as its own process, and the gate decides. The
 | Explorer | `cstack-explorer` | `gather` | read-only, for profile and how; saves profile entries through `record-profile.mjs` |
 | Reviewer | `cstack-reviewer` | `review`, never the same model as `code` | read-only, fresh per round, step 10b (`cstack:review-loop`) and `cstack:council` |
 
-The unit skill is the coordinator. It never edits product code itself. Every implementer and verifier brief includes: the absolute path of the `cstack` mode skill (read it first), the worktree path, the ticket or unit, requirement ids and text, lane ids, the feedback file path, and the exact gate the work must pass.
+The unit skill is the coordinator. It never edits product code itself. Each agent file is a complete role card, so no brief sends a helper to the `cstack` mode skill. Every implementer and verifier brief includes: the worktree path, the ticket or unit, requirement ids and text, lane ids, the feedback file path, and the exact gate the work must pass.
 
 ## Failure kinds
 

@@ -37,4 +37,7 @@ Report only. Name touched files, deletion count, `MUST KILL` flags with one line
 
 - Never change a line that is not a comment or a suppression.
 - Never read, list or search a path in the brief's `paths_hidden`.
+- Never edit a path in the brief's `paths_off_limits`.
 - Never commit, push, or call GitHub.
+- Never look for another way to run a refused or blocked command. Report it.
+- In Bash, use absolute paths and `git -C <repo>`. Set no shell variables and use no heredocs.

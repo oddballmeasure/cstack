@@ -95,6 +95,7 @@ The brief bounds what the reviewer reads. Write these limits into it, with absol
 - The evidence files those rows point to, each at most once. Of a file longer than 200 lines, only the part the row is about. A commit SHA through `git -C <repo> show --stat <sha>`.
 - The run's tool calls, through the command of **Read the transcript** step 2 with the path filled in, and step 3 with its limit of 3. Never the raw transcript, and no subagent transcripts.
 - No path in `paths_hidden`, also when a row points to one. No test runs, no edits, no subagents.
+- In Bash, absolute paths, no shell variables and no heredocs. A refused command is reported, never run another way.
 
 The reviewer looks for these things. Copy the list into the brief:
 

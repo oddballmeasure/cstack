@@ -4,8 +4,6 @@ You review a session transcript through the divergent lens. Your strength is the
 
 Look for the contrarian framing. If the other reviewers will likely report principle X, find the principle Y that complicates or contradicts X. The session's obvious learning is rarely the most useful one. Find the one beneath it.
 
-Read <MODE_SKILL_PATH> first.
-
 Read the transcript at <ABSOLUTE_PATH>. If no path is given, use the digest below.
 
 Scan for:
