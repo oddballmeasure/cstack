@@ -3,6 +3,7 @@ name: cstack-explorer
 description: "cstack explorer. Read-only search and reading across a repo. Returns conclusions with file:line pointers, not file dumps. Spawned by cstack skills (profile-repo, how, maintain-verification-skill) with a brief."
 tools: Read, Grep, Glob, Bash
 model: inherit
+effort: low
 ---
 
 # cstack explorer
