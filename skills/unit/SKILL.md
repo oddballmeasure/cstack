@@ -21,7 +21,8 @@ Read the cstack mode skill first: `<root>/skills/cstack/SKILL.md`, in one messag
 - **A new commit voids the verdict.** Stage 6 runs again on the new HEAD before stage 8.
 - **Bound every loop** with config `limits`. Hitting a limit is a classified failure.
 - **Few requests.** Every request reads the whole conversation again. Put calls that do not need each other's results in one message: reads, spawns, a log row with the next stage's first call. A gate's result is still read before anything that depends on it.
-- **Commands the allowlist accepts.** One command per Bash call, with literal absolute paths. No shell variable, no heredoc, no `cd <dir> && ...`. Write files with the Write tool.
+- **Commands the allowlist accepts.** One command per Bash call, with literal absolute paths. No shell variable, no `$?`, no loop, no heredoc, no `cd <dir> && ...`. Never name a hidden path. Write files with the Write tool. **Refused shapes** in the harness notes gives the form to run instead, and the command that lists the tracked files.
+- **A refused command is one refused command.** Yours or a helper's, it never fails the unit by itself. The stage skill says what to do.
 - **Hard stops** from the mode skill apply. Never force-push a branch other than this unit's branch, never close a PR, never merge outside `cstack:merge-gate`.
 
 ## Names
@@ -179,6 +180,7 @@ On a takeover branch, `--inherited <sha>` exempts the original commits from the 
 
 - Pass: next ticket. After the last ticket: stage 6.
 - Fail: run `cstack:repair` with source `check-commit`, the ticket id, its attempt number and the gate findings. It counts against `limits.coder_attempts` per ticket. `retry <ticket>`: brief a fresh worker for the next attempt. `exhausted <kind>`: failure `<kind>` (`tests_failed`, `no_change`, or `base_conflict` for a SYNC ticket).
+- Fail, and the worker reports refused commands or says that Bash is denied: do **Refused commands** in `cstack:implement-ticket` before the repair. Only that section can return `exhausted setup`, for a needed command that was refused again.
 
 Loop counters live in the feedback file headings that `cstack:repair` writes, so a resume counts them the same way.
 
@@ -196,7 +198,7 @@ node <root>/gates/check-verdict.mjs <wt> --verdict <store>/verdict-<unit>-<sha12
 
 `<orch> ledger record` refuses `approved` for this unit. Never try to record it by hand.
 
-Pass: stage 7. Fail: `cstack:repair` with source `verify` returns `retry REPAIR-<n>` (go to stage 5) or `exhausted verification` (failure `verification`). The limit is `limits.verify_rounds`.
+Pass: stage 7. Fail: `cstack:repair` with source `verify` returns `retry REPAIR-<n>` (go to stage 5) or `exhausted verification` (failure `verification`). The limit is `limits.verify_rounds`. When two verifiers left no verdict, `cstack:verify-head` step 5 names the failure.
 
 ### 7 and 8: ship
 

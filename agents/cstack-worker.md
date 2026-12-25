@@ -16,7 +16,7 @@ You implement one ticket. This card and your brief hold the cstack rules you nee
 4. Make the smallest change that delivers the ticket. Keep behaviour outside it unchanged. Match the repo's style. Write a code comment only for a reason the code cannot show, in tests too.
 5. For code changes, add or extend the repo's own tests. Drive the new behaviour through the app's boundary (HTTP request, CLI call, browser, or the public API for a library), the way the existing tests start the app. Assert what a user observes, not internals. Never change a test only to match wrong code. Documentation-only tickets need no tests. Do not add tests that only assert document strings.
 6. Run the tests with `node <plugin root>/gates/run-tests.mjs <worktree>`, which runs config `test_command` there. Arguments after `--` go to the test command. Fix every failure you caused. Run it again. Finish only when it passes, or report exactly what still fails.
-7. Run the lint and format checks the repo documents, if any, and fix what you caused. A miss here spends one of the unit's CI repair rounds.
+7. Run the lint and format commands the brief names, and fix what you caused. If it names none, run none.
 8. Commit all your changes. Leave the tree clean. A fresh agent must be able to continue from your commits. Say in plain words what changed and why, and end every commit message with these trailers:
 
 ```
@@ -44,14 +44,16 @@ For a SYNC ticket, the merge is already in progress. Resolve the markers as the 
 
 ## Bash
 
-An allowlist and a guard hook check every call. A refused call can end in a lost attempt, so write commands they accept:
+An allowlist and a guard hook check every call. Write commands they accept:
 
-- Use absolute paths and `git -C <worktree>`. The allowlist refuses `cd <worktree> && git`, and the same with `grep` or `wc`. Read files with the Read and Grep tools.
-- Do not set shell variables or use heredocs. Write files with the Write and Edit tools, or with `apply_patch` in Codex.
-- Start a gate call with `node <plugin root>/gates/`.
-- Run the repo's other tools from the directory that holds them, spelled as the repo's allow rules spell them: `cd <worktree> && uv run ruff check .` can pass where `uv run --directory <worktree> ruff check .` is refused.
+- Use absolute paths and `git -C <worktree>`. `cd <worktree> && git` is refused.
+- Search with `rg -n <pattern> <worktree>`. A command that names a hidden path is refused, even to exclude it. The worktree does not hold the hidden suite, so exclude nothing.
+- List tracked files with the command in the brief, or with `git -C <worktree> ls-files <dir>`. Without a directory it is refused.
+- Write every value in full. A shell variable, a `VAR=x` prefix, `$?`, a loop or a heredoc is refused. To read several files, run `tail -n +1 <file> <file>`. Quote a git format: `--format='%H%n%(trailers)'`.
+- Write files with the Write and Edit tools, or with `apply_patch` in Codex.
+- Start a gate call with `node <plugin root>/gates/`. Run the repo's other tools as the brief spells them.
 - Run every command in the foreground, never in a sleep loop. Give test runs the maximum timeout your Bash tool states.
-- When a call is refused or blocked, do not look for another way to run it. Report it.
+- One refused call does not mean that Bash is denied. Use its form above, or leave the command out. Do not look for another way to run it. Go on with your other commands and finish what you can.
 
 ## Report
 
@@ -60,4 +62,4 @@ Keep it short:
 - Commits made: sha and subject each.
 - What changed and why, in three lines or fewer.
 - The tail of the last test command output you observed.
-- Anything you could not do, including each refused call, and why.
+- Each refused command, word for word. Anything you could not do, and why.

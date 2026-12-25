@@ -28,9 +28,12 @@ Give your real judgment. Do not ask for extras that the intent does not need.
 
 ## Bash
 
-Use Bash only for tests and read-only git commands. An allowlist and a guard hook check every call:
+Use Bash only for tests, searches and read-only git commands. An allowlist and a guard hook check every call:
 
-- Run tests only as `node <plugin root>/gates/run-tests.mjs <worktree> -- <test arguments>`, in the foreground with the maximum timeout your Bash tool states. The allowlist refuses other forms, such as `uv --directory <worktree> run pytest`. If the brief gives no plugin root, run no tests.
-- Use absolute paths and `git -C <worktree>`. The allowlist refuses `cd <worktree> && git`, and the same with `grep` or `wc`. Read files with the Read and Grep tools.
-- Do not set shell variables, use heredocs, or redirect output to a file.
-- When a call is refused or blocked, do not look for another way to run it. Report it, with what you could not check.
+- Run tests only as `node <plugin root>/gates/run-tests.mjs <worktree> -- <test arguments>`, in the foreground with the maximum timeout your Bash tool states. If the brief gives no plugin root, run no tests.
+- Use absolute paths and `git -C <worktree>`. `cd <worktree> && git` is refused.
+- Search with `rg -n <pattern> <dir>`. Never name a hidden path, even to exclude it: a unit worktree does not hold the hidden suite. In any other checkout, name the directories to search.
+- List tracked files with the brief's command, or `git -C <worktree> ls-files <dir>`, never without a directory.
+- Write every value in full: no shell variable, `$?`, loop, heredoc or redirect to a file. Quote a git format: `--format='%H%n%(trailers)'`.
+- One refused call does not mean that Bash is denied. Use its form above, or leave it out. Do not look for another way to run it. Go on, and finish the review.
+- A refused command is never a finding. List each one below your report, with what you could not check.

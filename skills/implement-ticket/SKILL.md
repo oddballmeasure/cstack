@@ -45,6 +45,16 @@ If the ticket id is in the list, run the gate in step 4. If the gate passes, the
 
 Record the pre-attempt head: `git -C <worktree> rev-parse HEAD`.
 
+Find the lint and format commands for the brief, once per unit. When the repo documents none, the brief says `none`. Otherwise print the allow rules of this session's role. The role is `coordinator` when `CSTACK_COORDINATOR` is 1, else `worker`:
+
+```sh
+node <root>/gates/run-settings.mjs --permissions <role> --repo-dir <repo> | jq -r '.permissions.allow[]'
+```
+
+- Name a command in the brief only when a `Bash(...)` rule matches it from its first word. A `*` in a rule stands for any text. A `cd <dir> &&` in front of the command does not count. Spell the command as the rule spells it.
+- Leave every other command out of the brief. Log one row for it: `left out <command>`, with the reason `no allow rule for <role>`.
+- Codex has no allowlist. There, name every documented command.
+
 ### 3. Spawn one worker
 
 Spawn exactly one `Agent`:
@@ -69,6 +79,7 @@ Lanes (graded later by a hidden suite you never see): <ids or none>.
 CONTEXT
 Intake: <store>/intake-<unit>.json
 Feedback: <store>/feedback-<unit>.md. Act on the latest section for <id>. <"none yet" on attempt 1>
+Tracked files, without hidden paths: jq -r '.files | keys[]' <repo>/.cstack/profile.json
 Attempt: <k> of <limits.coder_attempts>.
 Method: <one line, see below>
 
@@ -76,6 +87,7 @@ ACCEPTANCE
 - The ticket is implemented. Behaviour outside it is unchanged.
 - Code changes come with tests in the repo's own suite that drive the app's boundary (for a library, its public API).
 - `node <plugin root>/gates/run-tests.mjs <worktree>` passes at your final commit. It runs config test_command in the worktree. Run other repo tools from the directory that holds them, spelled as the allow rule spells them: `cd <worktree>/frontend && npm ci` passes where `npm ci --prefix <worktree>/frontend` is refused.
+- Lint and format: <the permitted commands, or none>. Run no others.
 - Every commit carries the three trailers.
 
 VERIFY
@@ -90,6 +102,7 @@ No push, no PR, no merge of a PR, no rebase, no amend of earlier commits, no res
 REPORT
 Commits made (sha, subject). What changed and why, in three lines or fewer.
 The last test command output you observed (tail only). Anything you could not do.
+Each refused command, word for word. One refusal does not mean that Bash is denied: go on with your other commands first.
 ```
 
 Method line by classification:
@@ -121,13 +134,30 @@ The attempt passes only when the gate exits 0 and both checks hold. Exit 2 is a 
 Log one row per gate result with `cstack:show-me-your-work` in `<store>/decisions.tsv`. Evidence is the HEAD SHA and the gate name.
 
 - **PASS.** Return PASS with the HEAD SHA to the caller. The caller takes the next ticket in dependency order, or moves to verify.
+- **FAIL, and the worker reports refused commands or says that Bash is denied.** Do **Refused commands** below first.
 - **FAIL.** Run `cstack:repair` with source `check-commit`, the ticket id, the attempt number and the gate's findings (`check: detail` each). Repair appends the feedback section and returns one of two answers:
   - `retry`. Go back to step 2 for the same ticket with a fresh worker. The brief carries the new feedback section.
   - `exhausted <kind>`. Return the failure kind to the caller (`tests_failed`, `no_change` or `base_conflict`). Keep the worktree as it is.
 
+## Refused commands
+
+"Bash is denied" in a worker's report is a claim, and it never settles the unit. When the gate passed, log the refused commands and go on. When the gate failed for a cause that no refusal explains, such as a wrong change, run `cstack:repair` as usual. When the worker stopped early or left work undone because of a refusal:
+
+1. Read in the report which commands were refused. When it names none, go on with step 2.
+2. Run `git -C <worktree> status --short` and `node <root>/gates/run-tests.mjs <worktree>` yourself, each as its own call. The worker has your session's allowlist, so your result holds for the worker too. Only a refusal matters here. A failing test is not a refusal.
+3. When both ran, the shell works. Log one row, `refused <ticket>`, with the commands as evidence. Spawn a fresh worker for the same attempt, with the same brief. Add one CONTEXT line per refused command: `Refused earlier: <command>. Use <form>.` or `Refused earlier: <command>. Leave it out.` Take the form from **Refused shapes** in the [harness notes](../cstack/references/claude-code-notes.md). If step 2 showed uncommitted changes, tell the worker to review them and continue from them. Then run step 4 of **Steps** again.
+4. Respawn this way once per ticket. When the log already has a `refused <ticket>` row, run `cstack:repair` with the gate's findings, as for any other failure.
+
+Return `exhausted setup` only when both of these hold:
+
+- The ticket cannot be done without the command. `git commit`, `run-tests.mjs` and an install that the ticket needs are such commands. A lint check, a search or a file listing never is.
+- The command was refused again, to the fresh worker or to you, in the form an allow rule names.
+
+Name the command in the return value, and the `permissions_allow` rule that a person can add. Never add the rule yourself.
+
 ## Rules
 
-- One worker per attempt. Never two writers in one worktree.
+- One worker per attempt, plus the one respawn in **Refused commands**. Never two writers in one worktree.
 - Never fix the code yourself to make the gate pass. Route every finding through `cstack:repair`.
 - Review the worker's diff (`git -C <worktree> diff <pre-attempt head>..HEAD --stat`) before you summarize it. Write your own summary.
 - A new commit voids any earlier verdict for this unit. Verify runs again before publish.

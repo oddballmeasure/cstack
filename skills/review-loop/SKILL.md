@@ -69,6 +69,8 @@ Findings file columns: `id`, `round`, `severity`, `location`, `claim`, `outcome`
 
 Spawn the reviewer and wait for it per the mode skill's **Background** rule. In a headless session that means `run_in_background: false`. Do not edit the scoped files while it runs. Do not start a second reviewer. On a failure, record it, then start a fresh reviewer with the ledger.
 
+A refused command is not a failed round, and never a finding. Keep a review that has a verdict, and check yourself what the reviewer could not. When refusals left it without a verdict, start a fresh reviewer and name the allowed form of each command, from **Refused shapes** in the [harness notes](../cstack/references/claude-code-notes.md).
+
 Round 1 brief:
 
 ```
@@ -85,7 +87,10 @@ FORBIDDEN: <paths_hidden>, <paths_off_limits>, any write, any GitHub call.
 REPORT:
 VERDICT: APPROVE or CHANGES
 S1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion>
+REFUSED: <each refused command and what it left unchecked, or none>
 ```
+
+Inside a unit, add this line to CONTEXT: `Tracked files, without hidden paths: jq -r '.files | keys[]' <repo>/.cstack/profile.json`.
 
 Round 2 and later: send the round 1 brief, the same base diff, the change since the last round, and the ledger as lines `fixed: S1 <evidence>`, `disagree: S2 <evidence>`, `declined: S3 <reason>`. Tell the reviewer: check open ids and changed code only, and mark each old id `resolved` or `still open: <reason>`.
 
