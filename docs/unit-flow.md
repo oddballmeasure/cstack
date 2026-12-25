@@ -31,7 +31,9 @@ Cstack-Ticket: <ticket id>        (T1, REPAIR-1, CI-REPAIR-1, SYNC-1)
 Refs: #<issue>
 ```
 
-`check-commit.mjs --unit <id> --issue <N>` enforces `Cstack-Unit` and `Refs`. A ticket is done when its `Cstack-Ticket` trailer is on the branch AND `check-commit.mjs` passes at HEAD. A failed attempt also leaves its trailer behind, so the trailer alone is not enough. On resume, always run `check-commit.mjs` at HEAD first (a pass is cached by tree hash, so this is cheap), then skip the tickets that are done. Progress lives in git.
+`check-commit.mjs --unit <id> --issue <N>` enforces `Cstack-Unit` and `Refs`. A ticket is done when its `Cstack-Ticket` trailer is on the branch AND `check-commit.mjs` passes at HEAD. A failed attempt also leaves its trailer behind, so the trailer alone is not enough. On resume, always run `check-commit.mjs` at HEAD first, then skip the tickets that are done. Progress lives in git.
+
+`check-commit.mjs` and `check-verdict.mjs` both need a pass of `test_command` at HEAD's tree. The first stores its test run in the git directory, where a helper can write too, so the stored pass counts only with a proof. An approved `check-commit.mjs` prints the proof as `tests_proof`, the sha256 of the stored record, and the coordinator passes it to `check-verdict.mjs --tests-proof`. If the hash, the tree or `test_command` differs, or there is no proof, the gate runs the tests.
 
 ## Stages
 

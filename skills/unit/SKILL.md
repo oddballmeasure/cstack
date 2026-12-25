@@ -168,7 +168,7 @@ Owner: `cstack:verify-head`. Skip if `<orch> ledger check <unit> <HEAD>` exits 0
 It spawns the verifier and runs the gate, and the gate records its own result in the ledger. Confirm it from the gate's output (`PASS ledger: recorded approved for <unit> at <sha12>`):
 
 ```bash
-node <root>/gates/check-verdict.mjs <wt> --verdict <store>/verdict-<unit>-<sha12>.json --base <base> --requirements <R ids> [--lanes <lane ids>] --store <store> --unit <unit>
+node <root>/gates/check-verdict.mjs <wt> --verdict <store>/verdict-<unit>-<sha12>.json --base <base> --requirements <R ids> [--lanes <lane ids>] --store <store> --unit <unit> [--tests-proof <tests_proof>]
 ```
 
 `<orch> ledger record` refuses `approved` for this unit. Never try to record it by hand.

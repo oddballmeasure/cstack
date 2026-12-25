@@ -92,8 +92,10 @@ After it finishes:
 ### 5. Gate the verdict
 
 ```sh
-node <root>/gates/check-verdict.mjs <worktree> --verdict <verdict path> --base origin/<base> --requirements <R1,R2> [--lanes <ids>] --store <store> --unit <unit> --json
+node <root>/gates/check-verdict.mjs <worktree> --verdict <verdict path> --base origin/<base> --requirements <R1,R2> [--lanes <ids>] --store <store> --unit <unit> [--tests-proof <tests_proof>] --json
 ```
+
+`<tests_proof>` comes from your last approved `check-commit.mjs` run (`cstack:implement-ticket`, step 4). It lets the gate reuse that test run at the same tree with the same `test_command`. If it does not hold, or you leave the option out, the gate runs the tests.
 
 With `--store` and `--unit`, the gate writes the ledger row itself, keyed by (unit, HEAD), before it exits: `approved` on exit 0, `rejected` on exit 1. The row names the verdict path as evidence and the verdict's `by` as the verifier.
 

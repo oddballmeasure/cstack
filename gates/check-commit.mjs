@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Gate after an implementer attempt. The implementer's own account never counts; this checks the commits.
-// Usage: check-commit.mjs <worktree> --base <ref> --unit <id> [--issue <n>] [--inherited <sha>] [--no-cache] [--json]
+// Usage: check-commit.mjs <worktree> --base <ref> --unit <id> [--issue <n>] [--inherited <sha>] [--tests-proof <sha256>] [--json]
 // Checks: clean tree, non-empty diff, no conflict markers, trailers on every commit,
 // no hidden or off-limits paths, test_command green at HEAD.
+// Approved, it prints tests_proof: the proof of this test run, for the coordinator only. --tests-proof takes it back, here
+// or in check-verdict.mjs, and the gate then reuses the pass at the same tree and test_command. Otherwise the tests run.
 // --inherited: a takeover's original head, a full sha strictly behind HEAD. Commits it already holds need no trailers.
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -12,9 +14,9 @@ import { changedFiles, pathViolations, runTests } from "./lib/repo.mjs";
 const MARKER = /^(<{7}|>{7})( |$)/m;
 
 await main(async (argv) => {
-  const args = parseArgs(argv, { flags: ["json", "no-cache"], options: ["base", "unit", "issue", "inherited"] });
+  const args = parseArgs(argv, { flags: ["json"], options: ["base", "unit", "issue", "inherited", "tests-proof"] });
   const [wt] = args._;
-  if (!wt || !args.base || !args.unit) throw new UsageError("usage: check-commit.mjs <worktree> --base <ref> --unit <id> [--issue <n>] [--inherited <sha>]");
+  if (!wt || !args.base || !args.unit) throw new UsageError("usage: check-commit.mjs <worktree> --base <ref> --unit <id> [--issue <n>] [--inherited <sha>] [--tests-proof <sha256>]");
   const { config } = loadConfig(wt);
   const gate = new Gate("check-commit", { json: args.json });
 
@@ -58,8 +60,11 @@ await main(async (argv) => {
   const bad = pathViolations(files, config);
   gate.check(!bad.length, "paths", "no hidden or off-limits paths changed", bad.join("; "));
 
-  const t = runTests(wt, config, { useCache: !args["no-cache"] });
-  gate.check(t.ok, "tests", `test_command passed at tree ${t.tree.slice(0, 12)}${t.cached ? " (cached)" : ""}`, `test_command ${t.timedOut ? "timed out" : `exited ${t.code}`}:\n${t.tail}`);
+  const t = runTests(wt, config, { proof: args["tests-proof"] });
+  gate.check(t.ok, "tests", `test_command passed at tree ${t.tree.slice(0, 12)}${t.note}`, `test_command ${t.timedOut ? "timed out" : `exited ${t.code}`}${t.note}:\n${t.tail}`);
 
-  return gate.finish({ head: gitOut(wt, ["rev-parse", "HEAD"]), tree: t.tree });
+  // Only an approved run gives a proof: a dirty worktree, for one, was not a test of HEAD's tree.
+  const proof = gate.approved ? t.proof : undefined;
+  if (proof && !args.json) process.stdout.write(`tests_proof: ${proof}\n`);
+  return gate.finish({ head: gitOut(wt, ["rev-parse", "HEAD"]), tree: t.tree, tests_proof: proof });
 });

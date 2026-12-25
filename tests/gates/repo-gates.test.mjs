@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { makeRepo, commit, gate, git, write, failChecks, existsSync, path } from "./helpers.mjs";
 import { isTest } from "../../gates/lib/repo.mjs";
@@ -92,21 +93,120 @@ test("check-commit approves a clean, tested, trailered commit", () => {
   commit(wt, { "src/feature.js": "export const f = 2;\n" }, "Add feature" + trailers("U1", 7));
   const res = gate("check-commit.mjs", [wt, "--base", "main", "--unit", "U1", "--issue", "7", "--json"]);
   assert.equal(res.code, 0, res.out);
-  assert.equal(gate("check-commit.mjs", [path.join(wt, "src"), "--base", "main", "--unit", "U1", "--issue", "7"]).code, 0, "config found from a subdirectory");
-  const again = gate("check-commit.mjs", [wt, "--base", "main", "--unit", "U1", "--issue", "7"]);
-  assert.match(again.out, /\(cached\)/);
+  assert.equal(gate("check-commit.mjs", [path.join(wt, "src"), "--base", "main", "--unit", "U1", "--issue", "7", "--tests-proof", res.json.tests_proof]).code, 0, "config found from a subdirectory");
 });
 
-test("a cached failing test result is re-run, never reused", () => {
+// The test command logs each run outside the worktree, so a test can count the real runs.
+function counted() {
+  const r = isolated();
+  const log = path.join(r.base, "runs.log").replaceAll("\\", "/");
+  const setCommand = (tag) => {
+    const file = path.join(r.wt, ".cstack/config.json");
+    const config = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...config, test_command: ["sh", "-c", `echo ${tag} >> '${log}'; sh ./scripts/test.sh`] }));
+  };
+  setCommand("run");
+  // The config is off limits in a diff, so the changed command must not show as one.
+  git(r.wt, "update-index", "--assume-unchanged", ".cstack/config.json");
+  const runs = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").length : 0);
+  const stored = () => path.join(r.root, ".git/cstack-test-cache", `${git(r.wt, "rev-parse", "HEAD^{tree}")}.json`);
+  const store = (text) => {
+    mkdirSync(path.dirname(stored()), { recursive: true });
+    writeFileSync(stored(), text);
+    return createHash("sha256").update(text).digest("hex");
+  };
+  const commitGate = (...extra) => gate("check-commit.mjs", [r.wt, "--base", "main", "--unit", "U1", ...extra]);
+  const verdictGate = (...extra) => {
+    const v = verdictFile(r.base, { unit: "U1", head_sha: git(r.wt, "rev-parse", "HEAD"), requirements: [{ id: "R1", delivered: true, evidence: "ran it" }], findings: [] });
+    return gate("check-verdict.mjs", [r.wt, "--verdict", v, "--base", "main", "--requirements", "R1", "--json", ...extra]);
+  };
+  return { ...r, setCommand, runs, stored, store, commitGate, verdictGate };
+}
+const CHANGE = { "src/f.js": "1\n", "test/f.test.js": "t\n" };
+const testsDetail = (res) => [...res.json.passes, ...res.json.findings].find((p) => /^tests( at head)?$/.test(p.check)).detail;
+
+test("a tests_proof lets both gates reuse the pass, and without it they run the tests", () => {
+  const r = counted();
+  commit(r.wt, CHANGE, "F" + trailers("U1"));
+  const first = r.commitGate("--json");
+  assert.equal(first.code, 0, first.out);
+  const proof = first.json.tests_proof;
+  assert.match(proof, /^[0-9a-f]{64}$/);
+  const reused = r.verdictGate("--tests-proof", proof);
+  assert.equal(reused.code, 0, reused.out);
+  assert.match(testsDetail(reused), /reused, the proof matches/);
+  assert.ok(!reused.out.includes(proof), "the verdict gate does not repeat the proof");
+  const text = r.commitGate("--tests-proof", proof);
+  assert.match(text.out, new RegExp(`^tests_proof: ${proof}$`, "m"));
+  assert.match(text.out, /gate check-commit: approved\n$/);
+  assert.equal(r.runs(), 1);
+
+  assert.equal(r.verdictGate().code, 0);
+  assert.equal(r.runs(), 2, "check-verdict without a proof");
+  const again = r.commitGate("--json");
+  assert.equal(r.runs(), 3, "check-commit without a proof");
+  assert.notEqual(again.json.tests_proof, proof, "each run has its own proof");
+});
+
+test("a forged stored pass is never used, by either gate", () => {
+  const r = counted();
+  commit(r.wt, { ...CHANGE, "src/broken": "x\n" }, "F" + trailers("U1"));
+  const forged = JSON.stringify({ tree: git(r.wt, "rev-parse", "HEAD^{tree}"), ok: true, code: 0, timedOut: false, tail: "" });
+  r.store(forged);
+  const c = r.commitGate("--json");
+  assert.deepEqual(failChecks(c), ["tests"]);
+  assert.equal(c.json.tests_proof, undefined, "a rejected run gives no proof");
+  r.store(forged);
+  assert.deepEqual(failChecks(r.verdictGate()), ["tests at head"]);
+  r.store(forged);
+  const wrong = r.verdictGate("--tests-proof", "0".repeat(64));
+  assert.deepEqual(failChecks(wrong), ["tests at head"]);
+  assert.match(testsDetail(wrong), /run again, the proof does not hold: the stored result has another hash/);
+  assert.equal(r.runs(), 3);
+});
+
+test("a pass forged after the gate's own run does not match the proof", () => {
+  const r = counted();
+  commit(r.wt, CHANGE, "F" + trailers("U1"));
+  const proof = r.commitGate("--json").json.tests_proof;
+  r.store(JSON.stringify({ ...JSON.parse(readFileSync(r.stored(), "utf8")), nonce: "x" }));
+  const res = r.verdictGate("--tests-proof", proof);
+  assert.equal(res.code, 0, "a mismatch is a run, not an error");
+  assert.match(testsDetail(res), /passed \(run again, .*another hash/);
+  assert.equal(r.runs(), 2);
+});
+
+test("a right proof does not carry over to another tree, another test_command or a failure", () => {
+  const r = counted();
+  commit(r.wt, CHANGE, "F" + trailers("U1"));
+  const proof = r.commitGate("--json").json.tests_proof;
+  const record = readFileSync(r.stored(), "utf8");
+  r.setCommand("other");
+  assert.match(testsDetail(r.verdictGate("--tests-proof", proof)), /test_command changed/);
+  assert.equal(r.runs(), 2);
+
+  r.setCommand("run");
+  commit(r.wt, { "src/broken": "x\n" }, "G" + trailers("U1"));
+  const moved = r.verdictGate("--tests-proof", proof);
+  assert.deepEqual(failChecks(moved), ["tests at head"]);
+  assert.match(testsDetail(moved), /no result is stored for this tree/);
+  r.store(record);
+  const copied = r.verdictGate("--tests-proof", proof);
+  assert.deepEqual(failChecks(copied), ["tests at head"]);
+  assert.match(testsDetail(copied), /for another tree/);
+  const failed = r.store(readFileSync(r.stored(), "utf8"));
+  assert.match(testsDetail(r.commitGate("--tests-proof", failed, "--json")), /not a pass/);
+  assert.equal(r.runs(), 5);
+});
+
+test("check-commit gives no proof for a test run on a dirty worktree", () => {
   const { wt } = isolated();
-  commit(wt, { "src/broken": "x\n", "src/f.js": "1\n" }, "F" + trailers("U1"));
-  const first = gate("check-commit.mjs", [wt, "--base", "main", "--unit", "U1", "--json"]);
-  assert.equal(first.code, 1);
-  // Same tree, cache on: the failure in the cache is ignored and the tests run again.
-  const again = gate("check-commit.mjs", [wt, "--base", "main", "--unit", "U1", "--json"]);
-  const tests = again.json.findings.find((f) => f.check === "tests");
-  assert.ok(tests, "still failing");
-  assert.doesNotMatch(tests.detail, /cached/);
+  commit(wt, CHANGE, "F" + trailers("U1"));
+  write(wt, "src/dirty.js", "uncommitted\n");
+  const res = gate("check-commit.mjs", [wt, "--base", "main", "--unit", "U1"]);
+  assert.equal(res.code, 1);
+  assert.match(res.out, /PASS tests:/);
+  assert.doesNotMatch(res.out, /tests_proof/);
 });
 
 test("check-commit rejects each failure mode", () => {
@@ -115,7 +215,7 @@ test("check-commit rejects each failure mode", () => {
 
   commit(wt, { "src/broken": "x\n", "src/c.js": "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> other\n", "ops/deploy.sh": "x\n" }, "Bad change");
   write(wt, "src/dirty.js", "uncommitted\n");
-  const res = gate("check-commit.mjs", [wt, "--base", "main", "--unit", "U1", "--issue", "7", "--no-cache", "--json"]);
+  const res = gate("check-commit.mjs", [wt, "--base", "main", "--unit", "U1", "--issue", "7", "--json"]);
   assert.equal(res.code, 1);
   assert.deepEqual(failChecks(res).sort(), ["clean tree", "conflict markers", "paths", "tests", "trailers"].sort());
   assert.match(res.json.findings.find((f) => f.check === "trailers").detail, /Refs: #7/);
@@ -317,10 +417,8 @@ test("check-verdict approves a delivered, tested head", () => {
   const { wt, base } = isolated();
   const sha = commit(wt, { "src/E1.1": "x\n", "src/f.js": "1\n", "test/f.test.js": "t\n" }, "F" + trailers("U1"));
   const v = verdictFile(base, { unit: "U1", head_sha: sha, requirements: [{ id: "R1", delivered: true, evidence: "ran it" }], findings: [] });
-  assert.equal(gate("check-commit.mjs", [wt, "--base", "main", "--unit", "U1"]).code, 0);
   const res = gate("check-verdict.mjs", [wt, "--verdict", v, "--base", "main", "--requirements", "R1", "--lanes", "E1.1", "--json"]);
   assert.equal(res.code, 0, res.out);
-  assert.match(res.json.passes.find((p) => p.check === "tests at head").detail, /cached/);
   assert.equal(gate("check-verdict.mjs", [wt, "--verdict", v, "--base", "main", "--requirements", "R1"]).code, 0, "no lanes");
 });
 
